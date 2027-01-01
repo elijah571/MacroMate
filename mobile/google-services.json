@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "750270513948",
+    "project_id": "macromate-b8621",
+    "storage_bucket": "macromate-b8621.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:750270513948:android:8383f60e349e06702170d9",
+        "android_client_info": {
+          "package_name": "com.elijahdev10.macro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAj9Nfo3wC2sn5jQyGVEf2v1k__-rlqHjM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

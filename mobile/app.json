@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.elijahdev10.macro",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#F8F6EF",
