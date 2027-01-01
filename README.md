@@ -35,8 +35,7 @@ request can take about a minute.
 
 ## Features
 
-- **Account:** sign up, log in, log out, reset password, deactivate or delete the
-  account
+- **Account:** sign up, log in, log out, deactivate or delete the account
 - **Meals:** search shared meals, or create your own with a photo
 - **Diary:** log, edit and delete meals, with daily totals and history
 - **Water and weight:** quick water buttons, weight history, averages and BMI
@@ -56,7 +55,6 @@ flowchart LR
     App["Mobile app"] -->|HTTPS| API["Express API"]
     API --> DB[("PostgreSQL")]
     API <-->|jobs| Redis[("Redis")]
-    API -->|email| Mail["Brevo or SMTP"]
     API -->|push| Expo["Expo Push"]
     Expo --> FCM["Firebase"]
     FCM --> App
@@ -75,7 +73,7 @@ flowchart LR
 ```text
 backend/
   src/modules/      One folder per feature (auth, meals, diary, water, ...)
-  src/shared/       Middleware, security, email, errors, database and Redis
+  src/shared/       Middleware, security, errors, database and Redis
   src/config/       Settings and logging
   prisma/           Schema, migrations and seed data
   tests/            Unit and integration tests
@@ -122,8 +120,7 @@ npm run dev
 Both start the API at `http://localhost:4001`. Open
 `http://localhost:4001/api/v1/docs` to check it.
 
-Without an email provider, emails are printed in the log, so you can copy a
-password reset link from there. Without Redis, everything works except scheduled
+Without Redis, everything works except scheduled
 reminders.
 
 ### 2. Start the app
@@ -164,10 +161,6 @@ settings. It refuses to start if a required one is missing or wrong. See
 | `NODE_ENV` | On a server | Set to `production` |
 | `CLIENT_ORIGIN` | On a server | Websites allowed to call the API, separated by commas. `*` allows all |
 | `REDIS_URL` | For reminders | Redis connection |
-| `EMAIL_PROVIDER` | For email | `smtp` (default) or `brevo` |
-| `BREVO_API_KEY` | With `brevo` | Brevo API key |
-| `EMAIL_FROM` | For email | Sender, such as `Macro <you@example.com>`. Must be verified in Brevo |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | With `smtp` | Your mail server |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | For photos | Set all three, or none |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional | The seed creates this admin if it does not exist |
 | `TRUST_PROXY_HOPS` | Optional | Proxies in front of the API. Default is 3 on Render and 1 elsewhere. If it is wrong, users share one rate limit |
@@ -254,8 +247,7 @@ To set up your own:
 5. Run `npm run db:seed` once from your computer, with `DATABASE_URL` set to the new
    database, to add the starter meals and your admin.
 
-On Render's free plan, use `EMAIL_PROVIDER=brevo`, because SMTP ports are blocked.
-The server also sleeps when nobody is using it, and **reminders are not sent while it
+On Render's free plan, the server sleeps when nobody is using it, and **reminders are not sent while it
 sleeps**. Use a paid plan for reminders.
 
 ## Build the Android app
@@ -297,8 +289,8 @@ public issue.
 ## Known limits
 
 - There are only 8 shared meals.
-- Email addresses are not verified, so a user who mistypes theirs cannot reset the
-  password.
+- The app sends no emails. Email addresses are not checked, and a user who forgets
+  their password cannot reset it.
 - The **imperial** option is saved, but the app still shows kg and cm.
 - On the web version, pop-up messages do not appear, so delete buttons do nothing.
 - Rate limits and the dashboard cache live in the server's memory, so run only one
@@ -315,7 +307,6 @@ public issue.
 | `column does not exist` in the log | Migrations are missing. Run `npm run migrate` |
 | `JWT_SECRET looks like a placeholder` | Set a real secret |
 | `P3005` during a migration | The database has tables but no migration history. Back it up, then follow [Prisma's baselining guide](https://pris.ly/d/migrate-baseline) |
-| No emails arrive | Look for `Failed to send email` in the log, and check that the sender is verified |
 | No notifications arrive | Check the Firebase key on expo.dev, and use a real build on a real phone |
 
 ## Author

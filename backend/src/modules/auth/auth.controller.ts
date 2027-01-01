@@ -8,10 +8,6 @@ import type {
   LoginInput,
   RefreshInput,
   LogoutInput,
-  VerifyEmailInput,
-  ResendVerificationInput,
-  ForgotPasswordInput,
-  ResetPasswordInput,
   ChangePasswordInput,
 } from './auth.schemas.js';
 
@@ -55,30 +51,6 @@ export const authController = {
     if (!req.user) throw AppError.unauthorized();
     const user = await authService.getMe(req.user.id);
     sendSuccess(res, { user: serializeUser(user) });
-  },
-
-  async verifyEmail(req: Request, res: Response): Promise<void> {
-    const { token } = req.body as VerifyEmailInput;
-    const result = await authService.verifyEmail(token);
-    sendSuccess(res, result, { message: 'Email verified' });
-  },
-
-  async resendVerification(req: Request, res: Response): Promise<void> {
-    const { email } = req.body as ResendVerificationInput;
-    const result = await authService.resendVerification(email);
-    sendSuccess(res, result, { message: result.message });
-  },
-
-  async forgotPassword(req: Request, res: Response): Promise<void> {
-    const { email } = req.body as ForgotPasswordInput;
-    const result = await authService.forgotPassword(email);
-    sendSuccess(res, result, { message: result.message });
-  },
-
-  async resetPassword(req: Request, res: Response): Promise<void> {
-    const { token, password } = req.body as ResetPasswordInput;
-    await authService.resetPassword(token, password);
-    sendSuccess(res, null, { message: 'Password has been reset. Please log in.' });
   },
 
   async changePassword(req: Request, res: Response): Promise<void> {

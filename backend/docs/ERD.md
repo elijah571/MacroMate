@@ -91,7 +91,7 @@ erDiagram
         jsonb food_allergies
         text timezone
         text preferred_language
-        timestamptz email_verified_at "nullable"
+        timestamptz email_verified_at "nullable, not used"
         int failed_login_count
         timestamptz locked_until "nullable"
         timestamptz deactivated_at "nullable"

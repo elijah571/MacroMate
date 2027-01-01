@@ -146,7 +146,6 @@ type RefreshOutcome =
 // including /auth/me, which the app calls first on every launch.
 const NO_REFRESH_URLS = new Set([
   '/auth/login', '/auth/register', '/auth/refresh', '/auth/logout',
-  '/auth/forgot-password', '/auth/reset-password',
 ]);
 
 const baseWithRefresh: typeof base = async (args, api, extra) => {
@@ -254,12 +253,6 @@ export const api = createApi({
         await saveSession(queryFulfilled);
       },
       invalidatesTags: ['User', 'Diary', 'Settings', 'Water'],
-    }),
-    forgotPassword: b.mutation<{ message: string }, { email: string }>({
-      query: (body) => ({ url: '/auth/forgot-password', method: 'POST', body }),
-    }),
-    resetPassword: b.mutation<void, { token: string; password: string }>({
-      query: (body) => ({ url: '/auth/reset-password', method: 'POST', body }),
     }),
     login: b.mutation<Session, { email: string; password: string }>({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
@@ -460,8 +453,6 @@ export const api = createApi({
 });
 export const {
   useRegisterMutation,
-  useForgotPasswordMutation,
-  useResetPasswordMutation,
   useLoginMutation,
   useLogoutMutation,
   useMeQuery,

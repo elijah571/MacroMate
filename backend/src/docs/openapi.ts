@@ -130,9 +130,6 @@ export const openApiDocument = {
     },
     '/auth/logout': { post: { tags: ['Auth'], summary: 'Revoke a refresh token', security: [], responses: { 200: okMessage } } },
     '/auth/me': { get: { tags: ['Auth'], summary: 'Current user', responses: { 200: { description: 'OK', content: { 'application/json': { schema: envelope({ type: 'object', properties: { user: { $ref: '#/components/schemas/User' } } }) } } }, 401: { $ref: '#/components/responses/Error' } } } },
-    '/auth/verify-email': { post: { tags: ['Auth'], summary: 'Verify email', security: [], responses: { 200: okMessage } } },
-    '/auth/forgot-password': { post: { tags: ['Auth'], summary: 'Request password reset', security: [], responses: { 200: okMessage } } },
-    '/auth/reset-password': { post: { tags: ['Auth'], summary: 'Reset password', security: [], responses: { 200: okMessage } } },
 
     '/users/me': {
       get: { tags: ['Users'], summary: 'Full profile', responses: { 200: okMessage } },

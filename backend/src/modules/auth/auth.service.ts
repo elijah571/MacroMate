@@ -3,32 +3,19 @@ import { prisma } from '../../shared/infrastructure/prisma.js';
 import { writeAudit } from '../../shared/infrastructure/audit.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { env } from '../../config/env.js';
-import { logger } from '../../config/logger.js';
 import { hashPassword, verifyPassword, getDummyHash } from '../../shared/security/password.js';
 import {
   signAccessToken,
   generateRefreshToken,
   hashRefreshToken,
   refreshTokenExpiry,
-  signPurposeToken,
-  verifyPurposeToken,
-  fingerprint,
 } from '../../shared/security/tokens.js';
-import {
-  sendVerificationEmail,
-  sendPasswordResetEmail,
-} from '../../shared/email/mailer.js';
 import { serializeUser, type Session, type DeviceContext } from './auth.types.js';
 import type {
   RegisterInput,
   LoginInput,
   ChangePasswordInput,
 } from './auth.schemas.js';
-
-// Generic message used wherever revealing account existence would enable
-// user-enumeration (resend verification, forgot password).
-const GENERIC_EMAIL_RESPONSE =
-  'If an account exists for that email, a message has been sent.';
 
 /**
  * Issues a new session: persists a hashed refresh token (one row per device/
@@ -56,20 +43,6 @@ async function issueSession(
   };
 }
 
-/**
- * Sends the verification email WITHOUT blocking the caller. Email delivery can
- * be slow or hang (e.g. a host that blocks outbound SMTP), so it must never sit
- * in the request path: the account already exists, so we dispatch in the
- * background and only log failures. The mailer itself also times out and never
- * throws; the `.catch` here is a final backstop.
- */
-function dispatchVerificationEmail(user: User): void {
-  const token = signPurposeToken('verify_email', user.id, env.EMAIL_VERIFICATION_TTL);
-  void sendVerificationEmail(user.email, user.name, token).catch((err) => {
-    logger.error({ err, userId: user.id }, 'Failed to dispatch verification email');
-  });
-}
-
 export const authService = {
   async register(input: RegisterInput, device: DeviceContext): Promise<Session> {
     const existing = await prisma.user.findUnique({ where: { email: input.email } });
@@ -83,8 +56,6 @@ export const authService = {
     });
 
     const session = await issueSession(user, device);
-    // No verification email: sign-up goes straight into the app. The
-    // /auth/resend-verification and /auth/verify-email routes still exist.
     await writeAudit({ actorId: user.id, action: 'user.registered', targetType: 'user', targetId: user.id });
     return session;
   },
@@ -209,67 +180,6 @@ export const authService = {
     });
     await writeAudit({ actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId });
     return result.count;
-  },
-
-  async verifyEmail(token: string): Promise<{ verified: boolean }> {
-    const payload = verifyPurposeToken('verify_email', token);
-    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user) throw AppError.badRequest('Invalid token');
-
-    if (!user.emailVerifiedAt) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { emailVerifiedAt: new Date() },
-      });
-      await writeAudit({ actorId: user.id, action: 'user.email_verified', targetType: 'user', targetId: user.id });
-    }
-    return { verified: true };
-  },
-
-  async resendVerification(email: string): Promise<{ message: string }> {
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (user && !user.emailVerifiedAt) {
-      dispatchVerificationEmail(user);
-    }
-    return { message: GENERIC_EMAIL_RESPONSE };
-  },
-
-  async forgotPassword(email: string): Promise<{ message: string }> {
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (user && !user.deactivatedAt) {
-      const token = signPurposeToken(
-        'reset_password',
-        user.id,
-        env.PASSWORD_RESET_TTL,
-        fingerprint(user.passwordHash),
-      );
-      // Dispatch without blocking the response (see dispatchVerificationEmail).
-      void sendPasswordResetEmail(user.email, user.name, token).catch((err) => {
-        logger.error({ err, userId: user.id }, 'Failed to dispatch password reset email');
-      });
-    }
-    return { message: GENERIC_EMAIL_RESPONSE };
-  },
-
-  async resetPassword(token: string, newPassword: string): Promise<void> {
-    const payload = verifyPurposeToken('reset_password', token);
-    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-    // The fingerprint binds the token to the password at mint time, making it
-    // single-use: once the password changes, the token no longer validates.
-    if (!user || payload.fp !== fingerprint(user.passwordHash)) {
-      throw AppError.badRequest('Invalid or expired token');
-    }
-
-    const passwordHash = await hashPassword(newPassword);
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
-      // Invalidate all sessions on password reset.
-      prisma.refreshToken.updateMany({
-        where: { userId: user.id, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-    ]);
-    await writeAudit({ actorId: user.id, action: 'user.password_reset', targetType: 'user', targetId: user.id });
   },
 
   async changePassword(userId: string, input: ChangePasswordInput): Promise<void> {

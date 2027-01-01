@@ -60,4 +60,4 @@ envelope. Read `error.data.message` for a user-facing message and
 ## Secrets
 
 The app only ever holds the user's own tokens. No backend secrets (JWT secret,
-DB/SMTP credentials) are ever sent to or stored on the device.
+database credentials) are ever sent to or stored on the device.

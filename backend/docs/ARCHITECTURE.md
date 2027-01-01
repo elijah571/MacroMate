@@ -13,7 +13,6 @@ flowchart LR
     Worker["Notification worker"] --> Redis
     Worker --> DB
     Worker -->|"push"| Expo["Expo Push service"]
-    API -->|"SMTP, optional"| Mail["Email provider"]
     App -->|"signed direct upload"| Cloud["Cloudinary"]
     API -->|"upload signature only"| App
 ```
@@ -21,8 +20,7 @@ flowchart LR
 The mobile app calls one versioned REST API over HTTPS. The API uses PostgreSQL
 through Prisma for all persistent data. Redis and the notification worker are
 optional: when Redis is not configured, the worker does not start and reminder
-scheduling is skipped, while the rest of the API keeps working. Email is sent
-over SMTP when configured, otherwise messages are logged. Images are uploaded by
+scheduling is skipped, while the rest of the API keeps working. Images are uploaded by
 the app straight to Cloudinary using a short-lived signature issued by the API,
 so the Cloudinary secret never leaves the server.
 
@@ -189,9 +187,7 @@ published through GitHub Actions and Cloudflare R2 (see the app repository).
 
 - **Redis is optional.** Without it, there is no notification worker and no
   reminder scheduling. Reminders depend on Redis being configured.
-- **Email needs SMTP.** With no SMTP host set, emails (verification, password
-  reset) are logged, not delivered. Some hosts (for example Render's free plan)
-  block outbound SMTP ports.
+- **No email.** The app sends no emails, so a forgotten password cannot be reset.
 - **Plan entries are not constrained in the database.** A `MealPlanEntry` may
   reference a meal, a recipe, or neither; the service layer enforces the rule.
 - **Analytics are computed, not stored.** Summaries are derived from the diary,

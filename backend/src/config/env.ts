@@ -42,40 +42,14 @@ const envSchema = z.object({
   // Phase 2 — required.
   DATABASE_URL: z.string().url(),
 
-  // Phase 3 — auth. JWT_SECRET is the root secret; purpose-specific secrets
-  // (email verification, password reset) are derived from it via HMAC.
+  // Phase 3 — auth. JWT_SECRET signs access tokens.
   JWT_SECRET: z.string().min(32),
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(30),
-  EMAIL_VERIFICATION_TTL: z.string().default('24h'),
-  PASSWORD_RESET_TTL: z.string().default('1h'),
 
   // Brute-force protection / account lockout.
   MAX_FAILED_LOGINS: z.coerce.number().int().positive().default(5),
   LOCKOUT_MINUTES: z.coerce.number().int().positive().default(15),
-
-  // Email delivery provider. 'smtp' (default) uses nodemailer — good for local
-  // development. 'brevo' uses the Brevo HTTPS REST API, which works on hosts
-  // (e.g. Render free tier) that block outbound SMTP ports. See mailer.ts.
-  EMAIL_PROVIDER: z.enum(['smtp', 'brevo']).default('smtp'),
-  BREVO_API_KEY: z.string().default(''),
-
-  // Email (SMTP). When SMTP_HOST is empty, emails are logged instead of sent
-  // (local dev) — see shared/email/mailer.ts.
-  SMTP_HOST: z.string().default(''),
-  SMTP_PORT: z.coerce.number().int().positive().default(587),
-  SMTP_SECURE: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
-  SMTP_USER: z.string().default(''),
-  SMTP_PASSWORD: z.string().default(''),
-  SMTP_FROM: z.string().default('Macro <no-reply@macro.app>'),
-  // Alternate EMAIL_* names (also accepted); resolved in the mailer.
-  EMAIL_USER: z.string().default(''),
-  EMAIL_PASS: z.string().default(''),
-  EMAIL_FROM: z.string().default(''),
-  APP_DEEP_LINK_URL: z.string().default('macro://'),
 
   // Phase 12 — Redis / BullMQ. Optional: when absent, the notification worker
   // is disabled and reminder scheduling degrades gracefully.

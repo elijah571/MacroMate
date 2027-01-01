@@ -9,16 +9,12 @@ import {
   loginSchema,
   refreshSchema,
   logoutSchema,
-  verifyEmailSchema,
-  resendVerificationSchema,
-  forgotPasswordSchema,
-  resetPasswordSchema,
   changePasswordSchema,
 } from './auth.schemas.js';
 
 /**
  * Auth routes, mounted at /api/v1/auth. The stricter `authRateLimiter` guards
- * the endpoints that can be used to guess credentials or send email. Session
+ * the endpoints that can be used to guess credentials. Session
  * upkeep (/refresh, /me, /logout) runs on every app launch, and many phones share
  * one carrier IP, so those use only the global limiter. Public endpoints validate their body; protected endpoints
  * additionally require a valid access token via `authenticate`.
@@ -30,25 +26,6 @@ authRouter.post('/register', authRateLimiter, validateBody(registerSchema), asyn
 authRouter.post('/login', authRateLimiter, validateBody(loginSchema), asyncHandler(authController.login));
 authRouter.post('/refresh', validateBody(refreshSchema), asyncHandler(authController.refresh));
 authRouter.post('/logout', validateBody(logoutSchema), asyncHandler(authController.logout));
-authRouter.post('/verify-email', authRateLimiter, validateBody(verifyEmailSchema), asyncHandler(authController.verifyEmail));
-authRouter.post(
-  '/resend-verification',
-  authRateLimiter,
-  validateBody(resendVerificationSchema),
-  asyncHandler(authController.resendVerification),
-);
-authRouter.post(
-  '/forgot-password',
-  authRateLimiter,
-  validateBody(forgotPasswordSchema),
-  asyncHandler(authController.forgotPassword),
-);
-authRouter.post(
-  '/reset-password',
-  authRateLimiter,
-  validateBody(resetPasswordSchema),
-  asyncHandler(authController.resetPassword),
-);
 
 // --- Protected ---
 authRouter.get('/me', authenticate, asyncHandler(authController.me));

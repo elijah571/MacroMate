@@ -12,9 +12,9 @@ import { store } from '../services/store';
 import { useMeQuery } from '../services/api';
 import WelcomeScreen from './welcome';
 
-const PUBLIC_ROUTES = new Set(['welcome', 'auth', 'forgot-password', 'reset-password']);
+const PUBLIC_ROUTES = new Set(['welcome', 'auth']);
 const NOTIFICATION_ROUTES = new Set(['/diary', '/water', '/weight-log']);
-const AUTH_ROUTES = new Set(['auth', 'forgot-password', 'reset-password']);
+const AUTH_ROUTES = new Set(['auth']);
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
@@ -196,8 +196,6 @@ function AppTabs({ hideTabBar = false }: { hideTabBar?: boolean }) {
       <Tabs.Screen name="welcome" options={{ href: null }} />
       <Tabs.Screen name="auth" options={{ href: null }} />
       <Tabs.Screen name="create-meal" options={{ href: null }} />
-      <Tabs.Screen name="forgot-password" options={{ href: null }} />
-      <Tabs.Screen name="reset-password" options={{ href: null }} />
       <Tabs.Screen name="edit-profile" options={{ href: null }} />
       <Tabs.Screen name="weight-log" options={{ href: null }} />
       <Tabs.Screen name="statistics" options={{ href: null }} />
