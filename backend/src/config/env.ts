@@ -119,6 +119,9 @@ export function looksLikePlaceholder(secret: string): boolean {
   const placeholderPatterns = [
     /replace/i,
     /change[-_ ]?me/i,
+    // The public development value in .env.example.
+    /change[-_ ]?before[-_ ]?deploy/i,
+    /local[-_ ]?dev/i,
     /placeholder/i,
     /\byour[-_ ]/i,
     /example/i,

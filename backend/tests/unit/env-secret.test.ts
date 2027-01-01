@@ -15,6 +15,9 @@ describe('looksLikePlaceholder', () => {
       'a-dummy-secret-value-for-now-123456789',
       'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      // The public values shipped in .env.example and docker-compose.yml.
+      'local-dev-only-secret-change-before-deploy-0123456789',
+      'local-docker-secret-change-me-at-least-32-chars',
     ];
     for (const secret of placeholders) {
       expect(looksLikePlaceholder(secret), secret).toBe(true);

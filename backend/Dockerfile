@@ -32,5 +32,8 @@ COPY --from=build /app/prisma ./prisma
 USER node
 EXPOSE 4000
 
-# Default command (compose overrides to run migrations + seed first).
-CMD ["node", "dist/server.js"]
+# Apply committed migrations, then start the API. Doing this in the image means
+# the code never runs against an older database, whatever the host's settings.
+# If a migration fails, the server does not start and the deploy fails visibly.
+# (Compose and render.yaml override this to also run the seed.)
+CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/server.js"]
