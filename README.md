@@ -35,8 +35,8 @@ request can take about a minute.
 
 ## Features
 
-- **Account:** sign up, log in, verify email, reset password, deactivate or delete
-  the account
+- **Account:** sign up, log in, log out, reset password, deactivate or delete the
+  account
 - **Meals:** search shared meals, or create your own with a photo
 - **Diary:** log, edit and delete meals, with daily totals and history
 - **Water and weight:** quick water buttons, weight history, averages and BMI
@@ -122,8 +122,8 @@ npm run dev
 Both start the API at `http://localhost:4001`. Open
 `http://localhost:4001/api/v1/docs` to check it.
 
-Without an email provider, emails are printed in the log, so you can copy the
-verification link from there. Without Redis, everything works except scheduled
+Without an email provider, emails are printed in the log, so you can copy a
+password reset link from there. Without Redis, everything works except scheduled
 reminders.
 
 ### 2. Start the app
@@ -297,7 +297,8 @@ public issue.
 ## Known limits
 
 - There are only 8 shared meals.
-- Users can use the app without verifying their email.
+- Email addresses are not verified, so a user who mistypes theirs cannot reset the
+  password.
 - The **imperial** option is saved, but the app still shows kg and cm.
 - On the web version, pop-up messages do not appear, so delete buttons do nothing.
 - Rate limits and the dashboard cache live in the server's memory, so run only one

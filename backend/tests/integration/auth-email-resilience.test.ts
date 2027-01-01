@@ -6,8 +6,12 @@ import { randomUUID } from 'node:crypto';
 // without blocking on (or being broken by) the send: with the old
 // `await sendVerificationEmail(...)` in the request path, a rejecting mailer
 // made register() return 500. These endpoints must now succeed regardless.
+const sendVerificationEmail = vi.hoisted(() => vi.fn());
 vi.mock('../../src/shared/email/mailer.js', () => ({
-  sendVerificationEmail: () => Promise.reject(new Error('email provider down')),
+  sendVerificationEmail: (...args: unknown[]) => {
+    sendVerificationEmail(...args);
+    return Promise.reject(new Error('email provider down'));
+  },
   sendPasswordResetEmail: () => Promise.reject(new Error('email provider down')),
 }));
 
@@ -25,14 +29,14 @@ afterAll(async () => {
 });
 
 describe('Auth — email delivery is non-blocking and fault-tolerant', () => {
-  it('register returns 201 and creates the account even when the verification email fails', async () => {
+  it('register returns a session and sends no verification email', async () => {
     const email = emailFor('reg-emailfail');
     const res = await request(app)
       .post('/api/v1/auth/register')
       .send({ name: 'Email Fail', email, password: PASSWORD });
     expect(res.status).toBe(201);
     expect(res.body.data).toHaveProperty('accessToken');
-    // The account is durably created regardless of email outcome.
+    expect(sendVerificationEmail).not.toHaveBeenCalled();
     expect(await prisma.user.findUnique({ where: { email } })).not.toBeNull();
   });
 

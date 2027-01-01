@@ -83,7 +83,8 @@ export const authService = {
     });
 
     const session = await issueSession(user, device);
-    dispatchVerificationEmail(user);
+    // No verification email: sign-up goes straight into the app. The
+    // /auth/resend-verification and /auth/verify-email routes still exist.
     await writeAudit({ actorId: user.id, action: 'user.registered', targetType: 'user', targetId: user.id });
     return session;
   },

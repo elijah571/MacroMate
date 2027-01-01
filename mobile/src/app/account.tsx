@@ -73,14 +73,6 @@ export default function AccountScreen() {
       <View style={styles.infoCard}>
         <Text style={styles.infoLabel}>Email</Text>
         <Text style={styles.infoValue}>{profile?.email ?? '—'}</Text>
-        <View style={styles.verifyRow}>
-          <Ionicons
-            name={profile?.emailVerified ? 'checkmark-circle' : 'alert-circle-outline'}
-            size={18}
-            color={profile?.emailVerified ? COLORS.success : COLORS.warning}
-          />
-          <Text style={styles.verifyText}>{profile?.emailVerified ? 'Email verified' : 'Email not verified'}</Text>
-        </View>
       </View>
 
       <Text style={styles.sectionTitle}>Confirm with password</Text>
@@ -109,8 +101,6 @@ const styles = StyleSheet.create({
   infoCard: { backgroundColor: COLORS.surface, borderRadius: 14, padding: 18 },
   infoLabel: { fontSize: 12, color: COLORS.textTertiary },
   infoValue: { fontSize: 16, fontWeight: '700', color: COLORS.textStrong, marginTop: 4 },
-  verifyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  verifyText: { fontSize: 13, color: COLORS.textMedium },
   sectionTitle: { fontSize: 15, fontWeight: 'bold', color: COLORS.text, marginTop: 28, marginBottom: 12 },
   input: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.inputBorder, borderRadius: 12, padding: 14, color: COLORS.textStrong },
   deactivateBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: COLORS.surface, padding: 16, borderRadius: 12, marginTop: 24, borderWidth: 1, borderColor: COLORS.warning },

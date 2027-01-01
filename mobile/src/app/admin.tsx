@@ -43,7 +43,6 @@ export default function AdminScreen() {
       {stats && (
         <View style={styles.statsGrid}>
           <Stat label="Users" value={stats.users.total} />
-          <Stat label="Verified" value={stats.users.verified} />
           <Stat label="Suspended" value={stats.users.suspended} />
           <Stat label="Admins" value={stats.users.admins} />
           <Stat label="Custom meals" value={stats.meals.custom} />

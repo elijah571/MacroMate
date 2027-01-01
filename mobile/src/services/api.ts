@@ -146,7 +146,7 @@ type RefreshOutcome =
 // including /auth/me, which the app calls first on every launch.
 const NO_REFRESH_URLS = new Set([
   '/auth/login', '/auth/register', '/auth/refresh', '/auth/logout',
-  '/auth/verify-email', '/auth/resend-verification', '/auth/forgot-password', '/auth/reset-password',
+  '/auth/forgot-password', '/auth/reset-password',
 ]);
 
 const baseWithRefresh: typeof base = async (args, api, extra) => {
@@ -227,6 +227,22 @@ const baseWithRefresh: typeof base = async (args, api, extra) => {
   }
   return result;
 };
+/** Stores the tokens from a successful sign-up or log-in. */
+async function saveSession(queryFulfilled: PromiseLike<{ data: Session }>): Promise<void> {
+  try {
+    const { data } = await queryFulfilled;
+    authGeneration += 1;
+    const generationToSave = authGeneration;
+    await queueAuthStorageWrite(async () => {
+      if (generationToSave === authGeneration) {
+        await setTokens(data.accessToken, data.refreshToken);
+      }
+    });
+  } catch {
+    // The screen that made the request shows the error.
+  }
+}
+
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: baseWithRefresh,
@@ -234,13 +250,10 @@ export const api = createApi({
   endpoints: (b) => ({
     register: b.mutation<Session, { name: string; email: string; password: string; timezone?: string }>({
       query: (body) => ({ url: '/auth/register', method: 'POST', body }),
+      async onQueryStarted(_arg, { queryFulfilled }) {
+        await saveSession(queryFulfilled);
+      },
       invalidatesTags: ['User', 'Diary', 'Settings', 'Water'],
-    }),
-    verifyEmail: b.mutation<{ verified: boolean }, { token: string }>({
-      query: (body) => ({ url: '/auth/verify-email', method: 'POST', body }),
-    }),
-    resendVerification: b.mutation<{ message: string }, { email: string }>({
-      query: (body) => ({ url: '/auth/resend-verification', method: 'POST', body }),
     }),
     forgotPassword: b.mutation<{ message: string }, { email: string }>({
       query: (body) => ({ url: '/auth/forgot-password', method: 'POST', body }),
@@ -251,16 +264,7 @@ export const api = createApi({
     login: b.mutation<Session, { email: string; password: string }>({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
       async onQueryStarted(_arg, { queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          authGeneration += 1;
-          const generationToSave = authGeneration;
-          await queueAuthStorageWrite(async () => {
-            if (generationToSave === authGeneration) {
-              await setTokens(data.accessToken, data.refreshToken);
-            }
-          });
-        } catch {}
+        await saveSession(queryFulfilled);
       },
       invalidatesTags: ['User', 'Diary', 'Settings', 'Water'],
     }),
@@ -456,8 +460,6 @@ export const api = createApi({
 });
 export const {
   useRegisterMutation,
-  useVerifyEmailMutation,
-  useResendVerificationMutation,
   useForgotPasswordMutation,
   useResetPasswordMutation,
   useLoginMutation,
