@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#F5F7F5" />
+    <meta name="description" content="Download Macro, a simple way to track meals, calories, and daily nutrition." />
+    <title>Macro — Make every meal count</title>
+    <link rel="icon" type="image/png" href="./macro-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="nav wrap">
+        <a class="brand" href="#top" aria-label="Macro home">
+          <img src="./macro-icon.png" alt="" />
+          <span>MACRO</span>
+        </a>
+        <a class="nav-download" href="#download">Download <span aria-hidden="true">↗</span></a>
+      </header>
+
+      <main>
+        <section class="hero wrap" id="top">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-dot"></span> A simpler way to track nutrition</p>
+            <h1>Make every<br />meal <em>count.</em></h1>
+            <p class="lede">Keep your meals, calories, and daily nutrition in one clear place. Build a routine that works for you.</p>
+            <div class="download-row" id="download">
+              <a class="download-button" id="download-button" href="#download" aria-disabled="true">
+                <span class="download-icon" aria-hidden="true">↓</span>
+                <span><strong>Download Macro</strong><small>Android APK</small></span>
+              </a>
+              <div class="qr-card">
+                <canvas id="download-qr" aria-label="QR code that opens the Macro app download"></canvas>
+                <div><strong>Scan to download</strong><small id="qr-url">Preparing link…</small></div>
+              </div>
+            </div>
+            <div class="release-info">
+              <p id="release-state" class="release-state" aria-live="polite">Checking the latest release…</p>
+              <p id="download-meta" class="download-meta">Release details will appear here.</p>
+              <p id="download-checksum" class="download-checksum" hidden></p>
+            </div>
+          </div>
+
+          <div class="hero-visual">
+            <div class="visual-glow"></div>
+            <div class="phone-frame">
+              <img src="./phone-picture.jpeg" alt="Macro app showing meal cards, calorie information, and nutrition totals" />
+            </div>
+            <div class="floating-card"><span class="check">✓</span><span><strong>Small steps add up.</strong><small>Keep your progress in view.</small></span></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer wrap">
+        <a class="brand" href="#top"><img src="./macro-icon.png" alt="" /><span>MACRO</span></a>
+        <p>Make every meal count.</p>
+        <div class="footer-links"><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a id="contact-link" href="#footer">Contact</a></div>
+        <small>© <span id="year"></span> Macro</small>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

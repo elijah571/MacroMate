@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: macro-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    # Free Render services do not support preDeployCommand. Apply migrations
+    # before seeding or starting the API process on every service start.
+    dockerCommand: sh -c 'npm run migrate && npm run db:seed && exec node dist/server.js'
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: macro-database
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: ENABLE_WORKER
+        value: "false"
+      - key: LOG_LEVEL
+        value: info
+
+databases:
+  - name: macro-database
+    plan: free
+    databaseName: macromate
+    user: macro
