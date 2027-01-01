@@ -1,258 +1,354 @@
-# Entity relationship diagram
+# Database ERD
 
-This diagram is built from the Prisma data model in
-[`prisma/schema.prisma`](../prisma/schema.prisma) and the SQL in
-[`prisma/migrations`](../prisma/migrations). The schema has **16 models**, all of
-which appear below.
+MacroMate uses PostgreSQL. This page shows every table, every column and how the
+tables connect. It matches the three migrations in
+[`prisma/migrations`](../prisma/migrations), up to `20261220170000_complete_notifications`.
 
-Keys are marked `PK` (primary key), `FK` (foreign key), and `UK` (unique). A
-nullable foreign key is noted in its comment. Field types use Prisma names
-(`uuid`, `string`, `int`, `decimal`, `date`, `datetime`, `json`, `boolean`).
-Only the main fields are listed; see the schema for the full column set.
+- [Overview](#overview)
+- [Full diagram](#full-diagram)
+- [Tables](#tables)
+- [What happens on delete](#what-happens-on-delete)
+- [Rules the database enforces](#rules-the-database-enforces)
+- [Indexes](#indexes)
+- [Changing the database](#changing-the-database)
+
+## Overview
+
+How the 16 tables connect. `||--o{` means one to many. `|o--o{` means the link is
+optional. `||--o|` means one to zero or one.
 
 ```mermaid
 erDiagram
-    User {
+    users |o--o{ meals : owns
+    users ||--o{ favorite_meals : favorites
+    users ||--o{ meal_search_history : searches
+    users ||--o{ diary_entries : logs
+    users ||--o{ water_logs : logs
+    users ||--o{ weight_logs : logs
+    users ||--o{ recipes : creates
+    users ||--o{ meal_plans : plans
+    users ||--o{ refresh_tokens : "signs in with"
+    users |o--o{ audit_logs : "acts in"
+    users ||--o{ devices : registers
+    users ||--o{ notifications : receives
+    users ||--o| notification_preferences : configures
+    meals ||--o{ favorite_meals : "favorited in"
+    meals |o--o{ diary_entries : "logged as"
+    meals |o--o{ meal_plan_entries : "planned in"
+    recipes ||--o{ recipe_ingredients : contains
+    recipes |o--o{ meal_plan_entries : "planned in"
+    meal_plans ||--o{ meal_plan_entries : contains
+```
+
+## Full diagram
+
+Every column. `PK` is a primary key, `FK` is a foreign key and `UK` is unique.
+Names are the real database names. The Prisma client uses camelCase versions of
+them, so `eaten_at` is `eatenAt` in the code.
+
+```mermaid
+erDiagram
+    users |o--o{ meals : owns
+    users ||--o{ favorite_meals : favorites
+    users ||--o{ meal_search_history : searches
+    users ||--o{ diary_entries : logs
+    users ||--o{ water_logs : logs
+    users ||--o{ weight_logs : logs
+    users ||--o{ recipes : creates
+    users ||--o{ meal_plans : plans
+    users ||--o{ refresh_tokens : "signs in with"
+    users |o--o{ audit_logs : "acts in"
+    users ||--o{ devices : registers
+    users ||--o{ notifications : receives
+    users ||--o| notification_preferences : configures
+    meals ||--o{ favorite_meals : "favorited in"
+    meals |o--o{ diary_entries : "logged as"
+    meals |o--o{ meal_plan_entries : "planned in"
+    recipes ||--o{ recipe_ingredients : contains
+    recipes |o--o{ meal_plan_entries : "planned in"
+    meal_plans ||--o{ meal_plan_entries : contains
+
+    users {
         uuid id PK
-        string email UK
-        string passwordHash
-        string name
-        string role "user or admin"
-        int dailyCalorieGoal
-        int waterGoalMl
-        decimal heightCm "nullable"
-        decimal weightKg "nullable"
-        string gender "nullable"
-        string activityLevel "nullable"
-        string fitnessGoal "nullable"
-        datetime emailVerifiedAt "nullable"
-        int failedLoginCount
-        datetime lockedUntil "nullable"
-        datetime deactivatedAt "nullable"
-        datetime createdAt
+        text email UK
+        text password_hash "Argon2id"
+        text name
+        text role "user or admin"
+        int daily_calorie_goal
+        decimal protein_goal_g "nullable"
+        decimal carbs_goal_g "nullable"
+        decimal fat_goal_g "nullable"
+        decimal fiber_goal_g "nullable"
+        int water_goal_ml
+        date date_of_birth "nullable"
+        text gender "nullable"
+        decimal height_cm "nullable"
+        decimal weight_kg "nullable"
+        text activity_level "nullable"
+        text fitness_goal "nullable"
+        text unit_system "metric or imperial"
+        jsonb dietary_preferences
+        jsonb food_allergies
+        text timezone
+        text preferred_language
+        timestamptz email_verified_at "nullable"
+        int failed_login_count
+        timestamptz locked_until "nullable"
+        timestamptz deactivated_at "nullable"
+        timestamptz created_at
+        timestamptz updated_at
     }
-    Meal {
+    meals {
         uuid id PK
-        uuid ownerId FK "nullable for global meals"
-        string name
+        uuid owner_id FK "null = shared meal"
+        text name
+        text description
         decimal calories
         decimal protein
         decimal carbs
         decimal fat
-        string category "Breakfast Lunch Dinner Snacks"
-        string barcode "nullable, unique when set"
-        json ingredients
-        json instructions
-        datetime createdAt
+        text image
+        text category
+        decimal fiber
+        decimal sugar
+        decimal sodium_mg
+        decimal serving_size
+        text serving_unit
+        text brand "nullable"
+        text barcode "nullable, unique when set"
+        jsonb ingredients
+        jsonb instructions
+        timestamptz created_at
     }
-    DiaryEntry {
+    favorite_meals {
+        uuid user_id PK, FK
+        uuid meal_id PK, FK
+        timestamptz created_at
+    }
+    meal_search_history {
         uuid id PK
-        uuid userId FK
-        uuid mealId FK "nullable"
-        datetime eatenAt
-        json mealSnapshot
-        datetime createdAt
+        uuid user_id FK
+        text query
+        timestamptz created_at
     }
-    WaterLog {
+    diary_entries {
         uuid id PK
-        uuid userId FK
-        date logDate
-        int amountMl
-        datetime updatedAt
+        uuid user_id FK
+        uuid meal_id FK "nullable"
+        timestamptz eaten_at
+        jsonb meal_snapshot "copy of the meal when logged"
+        timestamptz created_at
     }
-    WeightLog {
+    water_logs {
         uuid id PK
-        uuid userId FK
-        decimal weightKg
-        datetime measuredAt
-        string note "nullable"
+        uuid user_id FK
+        date log_date "one row per user per day"
+        int amount_ml
+        timestamptz updated_at
     }
-    RefreshToken {
+    weight_logs {
         uuid id PK
-        uuid userId FK
-        string tokenHash UK
-        string deviceName
-        datetime expiresAt
-        datetime revokedAt "nullable"
-        datetime createdAt
+        uuid user_id FK
+        decimal weight_kg
+        timestamptz measured_at
+        text note "nullable"
     }
-    FavoriteMeal {
-        uuid userId PK, FK
-        uuid mealId PK, FK
-        datetime createdAt
-    }
-    MealSearchHistory {
+    recipes {
         uuid id PK
-        uuid userId FK
-        string query
-        datetime createdAt
-    }
-    AuditLog {
-        uuid id PK
-        uuid actorId FK "nullable"
-        string action
-        string targetType
-        string targetId "nullable"
-        json metadata
-        datetime createdAt
-    }
-    Recipe {
-        uuid id PK
-        uuid ownerId FK
-        string name
-        string category "nullable"
+        uuid owner_id FK
+        text name
+        text description
+        text category "nullable"
         int servings
-        boolean isPublic
-        datetime createdAt
-        datetime updatedAt
+        text image
+        jsonb instructions
+        boolean is_public
+        timestamptz created_at
+        timestamptz updated_at
     }
-    RecipeIngredient {
+    recipe_ingredients {
         uuid id PK
-        uuid recipeId FK
-        string name
+        uuid recipe_id FK
+        text name
         decimal amount
-        string unit
+        text unit
         decimal calories
+        decimal protein
+        decimal carbs
+        decimal fat
         int position
     }
-    MealPlan {
+    meal_plans {
         uuid id PK
-        uuid ownerId FK
-        string name
-        date startDate
-        datetime createdAt
-        datetime updatedAt
+        uuid owner_id FK
+        text name
+        date start_date
+        timestamptz created_at
+        timestamptz updated_at
     }
-    MealPlanEntry {
+    meal_plan_entries {
         uuid id PK
-        uuid mealPlanId FK
-        uuid recipeId FK "nullable"
-        uuid mealId FK "nullable"
+        uuid meal_plan_id FK
         date date
-        string category
+        text category
+        uuid recipe_id FK "nullable"
+        uuid meal_id FK "nullable"
         decimal servings
     }
-    Device {
+    refresh_tokens {
         uuid id PK
-        uuid userId FK
-        string pushToken UK
-        string platform
-        string deviceName "nullable"
-        datetime lastSeenAt
+        uuid user_id FK
+        text token_hash UK "SHA-256, never the raw token"
+        text device_name
+        text user_agent "nullable"
+        timestamptz expires_at
+        timestamptz revoked_at "nullable"
+        timestamptz created_at
     }
-    Notification {
+    audit_logs {
         uuid id PK
-        uuid userId FK
-        string type
-        string title
-        string body
-        datetime scheduledFor "nullable"
-        datetime readAt "nullable"
-        json metadata
-        datetime createdAt
+        uuid actor_id FK "nullable"
+        text action
+        text target_type
+        text target_id "nullable"
+        jsonb metadata
+        timestamptz created_at
     }
-    NotificationPreference {
-        uuid userId PK, FK
-        boolean mealReminders
-        boolean waterReminders
-        boolean weightReminders
-        string breakfastTime
-        string lunchTime
-        string dinnerTime
-        string waterTime
-        string weightTime
+    devices {
+        uuid id PK
+        uuid user_id FK
+        text push_token UK
+        text platform
+        timestamptz created_at
+        timestamptz last_seen_at
+        text device_name "nullable"
     }
-
-    User ||--o{ Meal : owns
-    User ||--o{ DiaryEntry : records
-    Meal o|--o{ DiaryEntry : referenced_by
-    User ||--o{ WaterLog : records
-    User ||--o{ WeightLog : records
-    User ||--o{ RefreshToken : authenticates_with
-    User ||--o{ FavoriteMeal : favorites
-    Meal ||--o{ FavoriteMeal : favorited_by
-    User ||--o{ MealSearchHistory : searches
-    User o|--o{ AuditLog : acts_in
-    User ||--o{ Recipe : creates
-    Recipe ||--o{ RecipeIngredient : contains
-    User ||--o{ MealPlan : owns
-    MealPlan ||--o{ MealPlanEntry : contains
-    Recipe o|--o{ MealPlanEntry : planned_as
-    Meal o|--o{ MealPlanEntry : planned_as
-    User ||--o{ Device : registers
-    User ||--o{ Notification : receives
-    User ||--o| NotificationPreference : configures
+    notifications {
+        uuid id PK
+        uuid user_id FK
+        text type
+        text title
+        text body
+        timestamptz scheduled_for "nullable, reminder slot"
+        timestamptz sent_at "nullable"
+        timestamptz read_at "nullable"
+        jsonb metadata
+        timestamptz created_at
+    }
+    notification_preferences {
+        uuid user_id PK, FK
+        boolean meal_reminders
+        boolean water_reminders
+        boolean weight_reminders
+        text breakfast_time
+        text lunch_time
+        text dinner_time
+        text water_time
+        text weight_time
+    }
 ```
 
-Notes:
+## Tables
 
-- `FavoriteMeal` has a composite primary key (`userId`, `mealId`).
-- `NotificationPreference.userId` is both the primary key and a foreign key, so
-  preferences are one-to-one with a user.
-- A `MealPlanEntry` can point to a meal, a recipe, or neither; the database does
-  not force an either/or rule. The service layer validates the input.
-- Daily, weekly, and monthly analytics are computed from the diary, water, and
-  weight tables. They are not stored as their own tables.
-
-## Models: purpose and delete behaviour
-
-| Model | Purpose | Delete behaviour |
+| Table | Prisma model | What it holds |
 | --- | --- | --- |
-| User | Account, profile, goals, and lockout state. | Root record. Deleting a user cascades to its meals, diary entries, water logs, weight logs, refresh tokens, favorites, search history, recipes, meal plans, devices, notifications, and preference. Audit logs are kept with `actorId` set to null. |
-| Meal | Food item in the catalog. Global when `ownerId` is null, otherwise a user's custom meal. | Deleting the owner cascades to the meal. Deleting a meal cascades its favorites, sets `DiaryEntry.mealId` to null (history stays via the snapshot), and sets `MealPlanEntry.mealId` to null. |
-| DiaryEntry | One logged meal for a user, with a snapshot of the meal at log time. | Deleted when its user is deleted. If the linked meal is deleted, `mealId` is set to null; the `mealSnapshot` keeps the logged values. |
-| WaterLog | One hydration total per user per local day (unique). | Deleted when its user is deleted. |
-| WeightLog | A weight measurement for a user. | Deleted when its user is deleted. |
-| RefreshToken | A hashed, rotating refresh token for one session. | Deleted when its user is deleted. |
-| FavoriteMeal | Join row marking a meal as a user's favorite. | Deleted when either the user or the meal is deleted. |
-| MealSearchHistory | A user's past meal search queries. | Deleted when its user is deleted. |
-| AuditLog | Record of a sensitive action for review. | Kept when the actor is deleted; `actorId` is set to null. |
-| Recipe | A user's recipe with ingredients and servings. | Deleted when its owner is deleted. Deleting a recipe cascades its ingredients and sets `MealPlanEntry.recipeId` to null. |
-| RecipeIngredient | One ingredient line of a recipe, with nutrition. | Deleted when its recipe is deleted. |
-| MealPlan | A named meal plan starting on a date. | Deleted when its owner is deleted. Deleting a plan cascades its entries. |
-| MealPlanEntry | A planned meal or recipe on a date within a plan. | Deleted when its plan is deleted. If the linked recipe or meal is deleted, that id is set to null. |
-| Device | A registered push device for a user. | Deleted when its user is deleted. |
-| Notification | A stored notification for a user. | Deleted when its user is deleted. |
-| NotificationPreference | One row of reminder settings per user. | Deleted when its user is deleted. |
+| `users` | `User` | Account, profile, body measurements, goals and login lock state |
+| `meals` | `Meal` | Foods. Shared with everyone when `owner_id` is null, otherwise private to its owner |
+| `favorite_meals` | `FavoriteMeal` | Which users favorited which meals. Its primary key is `(user_id, meal_id)` |
+| `meal_search_history` | `MealSearchHistory` | What a user searched for |
+| `diary_entries` | `DiaryEntry` | One meal eaten at one time, with a copy of the meal |
+| `water_logs` | `WaterLog` | Total water for one user on one day |
+| `weight_logs` | `WeightLog` | One weight measurement |
+| `recipes` | `Recipe` | A user's recipe, private unless `is_public` is true |
+| `recipe_ingredients` | `RecipeIngredient` | One ingredient in a recipe, with its nutrition |
+| `meal_plans` | `MealPlan` | A named plan with a start date |
+| `meal_plan_entries` | `MealPlanEntry` | One planned meal or recipe on one date |
+| `refresh_tokens` | `RefreshToken` | One login session. Only the hash of the token is stored |
+| `audit_logs` | `AuditLog` | Security and admin actions |
+| `devices` | `Device` | Phones that can receive push notifications |
+| `notifications` | `Notification` | Notifications created for a user |
+| `notification_preferences` | `NotificationPreference` | Reminder switches and times, one row per user |
 
-## CHECK constraints
+Things worth knowing:
 
-These live in the database (migration SQL), not in the Prisma schema.
+- **The diary keeps its own copy of each meal.** `meal_snapshot` stores the meal as
+  it was when it was logged, so editing or deleting a meal never changes history.
+- **Days follow the user's timezone.** `users.timezone` decides which day an entry
+  belongs to. `water_logs.log_date` is the user's local date.
+- **Times are stored in UTC** as `timestamptz`. Reminder times are text in `HH:MM`
+  format, in the user's local time.
+- **Measurements are always metric** in the database.
+- **Statistics are not stored.** They are calculated from the diary, water and
+  weight tables.
 
-| Table | Constraint | Rule |
+## What happens on delete
+
+| When this is deleted | These are deleted too | These stay, with the link set to null |
 | --- | --- | --- |
-| users | `users_daily_calorie_goal_check` | `daily_calorie_goal` between 500 and 10000 |
-| users | `users_water_goal_ml_check` | `water_goal_ml` between 250 and 10000 |
-| users | `users_role_check` | `role` in `user`, `admin` |
-| users | `users_gender_check` | `gender` in `female`, `male`, `non_binary`, `prefer_not_to_say` |
-| users | `users_fitness_goal_check` | `fitness_goal` in `lose`, `maintain`, `gain` |
-| users | `users_unit_system_check` | `unit_system` in `metric`, `imperial` |
-| meals | `meals_calories_check` | `calories` greater than 0 |
-| meals | `meals_protein_check` / `meals_carbs_check` / `meals_fat_check` | each greater than or equal to 0 |
-| meals | `meals_fiber_check` / `meals_sugar_check` / `meals_sodium_mg_check` | each greater than or equal to 0 |
-| meals | `meals_serving_size_check` | `serving_size` greater than 0 |
-| meals | `meals_category_check` | `category` in `Breakfast`, `Lunch`, `Dinner`, `Snacks` |
-| water_logs | `water_logs_amount_ml_check` | `amount_ml` greater than or equal to 0 |
-| weight_logs | `weight_logs_weight_kg_check` | `weight_kg` between 1 and 500 |
+| A user | Their meals, favorites, searches, diary, water, weight, recipes, meal plans, sessions, devices, notifications and reminder settings | `audit_logs.actor_id` |
+| A meal | Its rows in `favorite_meals` | `diary_entries.meal_id`, `meal_plan_entries.meal_id` |
+| A recipe | Its ingredients | `meal_plan_entries.recipe_id` |
+| A meal plan | Its entries | None |
 
-## Special indexes
+Audit rows for a deleted account still hold that user's email in `metadata`.
 
-| Table | Index | Type and purpose |
-| --- | --- | --- |
-| meals | `meals_name_idx` | GIN full-text index on `to_tsvector('simple', name || ' ' || description)` for meal search |
-| meals | `meals_barcode_unique_idx` | Partial unique index on `barcode` where `barcode` is not null |
-| meals | `meals_category_idx` | B-tree index on `category` |
-| diary_entries | `diary_user_time_idx` | Composite index on `(user_id, eaten_at DESC)` for day and history queries |
-| weight_logs | `weight_user_time_idx` | Composite index on `(user_id, measured_at DESC)` |
-| meal_search_history | `search_user_created_idx` | Composite index on `(user_id, created_at DESC)` |
-| water_logs | `water_logs_user_id_log_date_key` | Unique index on `(user_id, log_date)` (one row per user per day) |
-| notifications | `notifications_user_id_created_at_idx` | Composite index on `(user_id, created_at DESC)` |
-| notifications | `notifications_user_id_type_scheduled_for_key` | Unique index on `(user_id, type, scheduled_for)`; rows with a null `scheduled_for` are not de-duplicated (standard Postgres null handling), which keeps scheduled reminders idempotent |
-| recipes | `recipes_owner_id_idx`, `recipes_is_public_idx` | B-tree indexes on `owner_id` and `is_public` |
-| recipe_ingredients | `recipe_ingredients_recipe_id_idx` | B-tree index on `recipe_id` |
-| meal_plans | `meal_plans_owner_id_idx` | B-tree index on `owner_id` |
-| meal_plan_entries | `meal_plan_entries_meal_plan_id_date_idx` | Composite index on `(meal_plan_id, date)` |
-| devices | `devices_push_token_key` | Unique index on `push_token` |
-| devices | `devices_user_id_idx` | B-tree index on `user_id` |
-| users | `users_email_key` | Unique index on `email` |
-| refresh_tokens | `refresh_tokens_token_hash_key` | Unique index on `token_hash` |
+## Rules the database enforces
+
+These `CHECK` rules are in the migration SQL. Prisma's schema cannot show them.
+
+| Column | Rule |
+| --- | --- |
+| `users.role` | `user` or `admin` |
+| `users.gender` | `female`, `male`, `non_binary` or `prefer_not_to_say` |
+| `users.fitness_goal` | `lose`, `maintain` or `gain` |
+| `users.unit_system` | `metric` or `imperial` |
+| `users.daily_calorie_goal` | 500 to 10000 |
+| `users.water_goal_ml` | 250 to 10000 |
+| `meals.category` | `Breakfast`, `Lunch`, `Dinner` or `Snacks` |
+| `meals.calories`, `meals.serving_size` | More than 0 |
+| `meals.protein`, `carbs`, `fat`, `fiber`, `sugar`, `sodium_mg` | 0 or more |
+| `water_logs.amount_ml` | 0 or more |
+| `weight_logs.weight_kg` | 1 to 500 |
+
+`users.activity_level` and the recipe, meal plan, device and notification tables
+have no `CHECK` rules. The API checks those values with Zod.
+
+## Indexes
+
+Primary keys are left out.
+
+| Table | Index | Columns | Purpose |
+| --- | --- | --- | --- |
+| `users` | `users_email_key` | `email` (unique) | Login, one account per email |
+| `meals` | `meals_category_idx` | `category` | Filter by category |
+| `meals` | `meals_barcode_unique_idx` | `barcode` (unique when set) | Barcode lookup. Unique across all users |
+| `meals` | `meals_name_idx` | full text of `name` and `description` (GIN) | **Not used yet.** Search uses `ILIKE`, which cannot use this index |
+| `diary_entries` | `diary_user_time_idx` | `user_id, eaten_at DESC` | Day view and history |
+| `water_logs` | `water_logs_user_id_log_date_key` | `user_id, log_date` (unique) | One row per user per day |
+| `weight_logs` | `weight_user_time_idx` | `user_id, measured_at DESC` | Weight history |
+| `meal_search_history` | `search_user_created_idx` | `user_id, created_at DESC` | Recent searches |
+| `recipes` | `recipes_owner_id_idx` | `owner_id` | A user's recipes |
+| `recipes` | `recipes_is_public_idx` | `is_public` | Public recipes |
+| `recipe_ingredients` | `recipe_ingredients_recipe_id_idx` | `recipe_id` | Ingredients of a recipe |
+| `meal_plans` | `meal_plans_owner_id_idx` | `owner_id` | A user's plans |
+| `meal_plan_entries` | `meal_plan_entries_meal_plan_id_date_idx` | `meal_plan_id, date` | Entries of a plan |
+| `refresh_tokens` | `refresh_tokens_token_hash_key` | `token_hash` (unique) | Find a session |
+| `devices` | `devices_push_token_key` | `push_token` (unique) | One account per phone token |
+| `devices` | `devices_user_id_idx` | `user_id` | A user's phones |
+| `notifications` | `notifications_user_id_created_at_idx` | `user_id, created_at DESC` | Notification list |
+| `notifications` | `notifications_user_id_type_scheduled_for_key` | `user_id, type, scheduled_for` (unique) | Never create the same reminder twice |
+
+These foreign keys have no index yet: `refresh_tokens.user_id`, `meals.owner_id`,
+`diary_entries.meal_id`, `favorite_meals.meal_id`, `meal_plan_entries.meal_id`,
+`meal_plan_entries.recipe_id` and `audit_logs.actor_id`. That is fine while the
+tables are small.
+
+## Changing the database
+
+1. Edit [`prisma/schema.prisma`](../prisma/schema.prisma).
+2. Run `npm run migrate:dev` against a **local** database. Read the SQL it creates
+   before you commit it. It must not drop the `CHECK` rules, `meals_name_idx` or
+   `meals_barcode_unique_idx`, because Prisma does not know about them.
+3. Update this page.
+
+Never run `migrate dev`, `migrate reset` or `db push` on the production database.

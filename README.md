@@ -1,249 +1,327 @@
 # MacroMate
 
-**MacroMate** is a full-stack calorie and nutrition tracking application. Create an
-account, log your meals, track water and weight, plan meals and recipes, set
-calorie and macro goals, and watch your progress through daily and weekly
-summaries.
+MacroMate is a calorie and nutrition tracking app. You log your meals, water and
+weight, and the app shows how you are doing against your daily goals.
 
-This repository is a monorepo containing two applications:
+This repository holds both parts of the project:
 
-| Directory | What it is | Stack |
+| Folder | What it is | Built with |
 | --- | --- | --- |
-| [`backend/`](backend/) | REST API that powers the app | Node.js 24 · TypeScript · Express 5 · PostgreSQL · Prisma |
-| [`mobile/`](mobile/) | Cross-platform mobile client | Expo (SDK 58) · React Native · React 19 · Redux Toolkit |
+| [`mobile/`](mobile/) | The phone app | Expo SDK 58, React Native, Expo Router, Redux Toolkit (RTK Query), TypeScript |
+| [`backend/`](backend/) | The REST API | Node.js 24, Express 5, Prisma 6, PostgreSQL, TypeScript |
 
-The mobile app talks to the backend over HTTPS at `/api/v1`. Each part lives in
-its own directory — [`backend/`](backend/) and [`mobile/`](mobile/) — and this
-README is the single source of setup and operational guidance for both.
+The app shows the name **Macro** on the phone. Android is the main platform.
 
----
+- **Live API:** https://macromate-lsko.onrender.com/api/v1
+- **API docs (Swagger):** https://macromate-lsko.onrender.com/api/v1/docs
+
+The live API runs on a free plan. If nobody has used it for a while, the first
+request can take about a minute.
+
+## Contents
+
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Run it on your computer](#run-it-on-your-computer)
+- [Settings](#settings)
+- [Database](#database)
+- [API](#api)
+- [Tests](#tests)
+- [Deploy the backend](#deploy-the-backend)
+- [Build the Android app](#build-the-android-app)
+- [Security](#security)
+- [Known limits](#known-limits)
+- [Problems and fixes](#problems-and-fixes)
 
 ## Features
 
-- **Accounts & auth** — sign up, log in, email verification, password reset, and
-  multi-device session management with refreshing tokens.
-- **Meals** — browse and search a shared food catalog, favorite meals, and create
-  custom meals with photos and barcodes.
-- **Food diary** — log what you eat and see daily totals and meal history.
-- **Water & weight** — track hydration, log weight over time, and view trends and BMI.
-- **Nutrition goals** — calorie and macro targets with calculators (BMR/TDEE, BMI).
-- **Recipes & meal plans** — build recipes and plan meals, with a shopping list.
-- **Analytics** — a statistics dashboard with weekly and monthly summaries.
-- **Reminders & notifications** — scheduled reminders and push notifications.
-- **Admin** — user and platform administration for admin-role users.
-- **Image uploads** — user meal/recipe photos via signed Cloudinary uploads.
+- **Account:** sign up, log in, verify email, reset password, deactivate or delete
+  the account
+- **Meals:** search shared meals, or create your own with a photo
+- **Diary:** log, edit and delete meals, with daily totals and history
+- **Water and weight:** quick water buttons, weight history, averages and BMI
+- **Goals:** calorie and macro targets worked out from your body details
+- **Statistics:** today, weekly and monthly
+- **Recipes and meal plans:** nutrition per serving and an automatic shopping list
+- **Reminders:** push notifications for meals, water and weight
+- **Admin:** see statistics, and suspend or reactivate users
 
----
+The API also supports favorite meals, barcode lookup, a list of login sessions and
+changing your password. The app has no screens for these yet.
 
-## Architecture
+## How it works
 
 ```mermaid
 flowchart LR
-    App["MacroMate mobile app<br/>(Expo / React Native)"] -->|"HTTPS /api/v1"| API["Express API"]
+    App["Mobile app"] -->|HTTPS| API["Express API"]
     API --> DB[("PostgreSQL")]
-    API -->|"optional"| Redis[("Redis / BullMQ")]
-    Worker["Notification worker"] --> Redis
-    Worker --> DB
-    App -->|"signed upload"| Cloud["Cloudinary"]
+    API <-->|jobs| Redis[("Redis")]
+    API -->|email| Mail["Brevo or SMTP"]
+    API -->|push| Expo["Expo Push"]
+    Expo --> FCM["Firebase"]
+    FCM --> App
+    App -->|signed photo upload| Cloud["Cloudinary"]
 ```
 
-- The **backend** is organized into domain modules under `backend/src/modules`
-  (each with routes, a Zod schema, a controller, and a service). Controllers
-  handle HTTP; services hold business logic and use Prisma. Optional Redis/BullMQ
-  powers background notification jobs.
-- The **mobile app** uses Expo Router for file-based navigation and Redux Toolkit
-  with RTK Query for API calls, caching, envelope unwrapping, and automatic token
-  refresh. Auth tokens live in `expo-secure-store` on device.
-
-More detail: backend architecture and ERD live in
-[`backend/docs/`](backend/docs/) (`ARCHITECTURE.md`, `ERD.md`,
-`REACT_NATIVE_INTEGRATION.md`).
-
----
-
-## Repository layout
+- **Backend:** each feature is a folder in `backend/src/modules`. Routes receive the
+  request, Zod checks the input, and services hold the logic and use Prisma.
+- **App:** every API call goes through `mobile/src/services/api.ts`. It adds the
+  login token and, when that token expires, refreshes it once and tries again.
+- **Reminders:** a job runs every 5 minutes inside the API process and sends the
+  reminders that are due in each user's timezone. It needs Redis.
+- **Photos:** the API signs the upload, then the app sends the photo straight to
+  Cloudinary. The Cloudinary secret never reaches the phone.
 
 ```text
-MacroMate/
-├── backend/          REST API (Express · Prisma · PostgreSQL)
-│   ├── src/
-│   │   ├── config/       Validated environment & logger
-│   │   ├── docs/         OpenAPI document
-│   │   ├── modules/      Domain modules (auth, meals, diary, ...)
-│   │   ├── shared/       Middleware, security, errors, infrastructure
-│   │   ├── app.ts        Express app setup
-│   │   └── server.ts     Server lifecycle & graceful shutdown
-│   ├── prisma/           schema.prisma, migrations, seed
-│   └── tests/            Vitest + Supertest
-└── mobile/           Expo / React Native client
-    └── src/
-        ├── app/          Screens & routes (Expo Router)
-        ├── components/   Reusable UI
-        ├── context/      React context (diary, water)
-        ├── hooks/        Custom hooks
-        └── services/     API client, store, config, token storage
+backend/
+  src/modules/      One folder per feature (auth, meals, diary, water, ...)
+  src/shared/       Middleware, security, email, errors, database and Redis
+  src/config/       Settings and logging
+  prisma/           Schema, migrations and seed data
+  tests/            Unit and integration tests
+  docs/             ERD, architecture and integration guide
+mobile/
+  src/app/          Screens. Each file is a route
+  src/services/     API client, token storage and photo upload
+  src/components/   Shared UI
+  src/context/      Diary and water state
+  src/hooks/        Shared hooks
+  download-site/    Website for downloading the APK
 ```
 
----
+More detail: [architecture](backend/docs/ARCHITECTURE.md) ·
+[database ERD](backend/docs/ERD.md) ·
+[how the app uses the API](backend/docs/REACT_NATIVE_INTEGRATION.md)
 
-## Quick start
+## Run it on your computer
 
-You need **Node.js 24+** and **npm**. The backend needs a reachable
-**PostgreSQL** database (Redis is optional). The fastest way to run the backend
-with its dependencies is Docker Compose.
+You need **Node.js 24 or newer**, **npm**, and either **Docker** or your own
+**PostgreSQL**.
 
-### 1. Run the backend
+### 1. Start the backend
 
-**With Docker Compose** (starts the API, PostgreSQL, and Redis, and applies
-migrations + seed on boot):
+**With Docker** (starts the API, PostgreSQL and Redis):
 
 ```bash
 cd backend
 cp .env.example .env
-# Set a private JWT_SECRET (at least 32 chars) in .env before sharing the service.
 docker compose up --build
 ```
 
-The API is then available at `http://localhost:4001`, with interactive Swagger
-docs at `http://localhost:4001/api/v1/docs`.
-
-**Or run it locally** against your own PostgreSQL:
+**Without Docker:**
 
 ```bash
 cd backend
 npm ci
-cp .env.example .env          # configure DATABASE_URL and JWT_SECRET
-npm run migrate               # apply database migrations
-npm run db:seed               # seed the shared meal catalog
-npm run dev                   # start with hot reload on port 4001
+cp .env.example .env      # set DATABASE_URL to your own database
+npm run migrate           # create the tables
+npm run db:seed           # add 8 starter meals
+npm run dev
 ```
 
-### 2. Run the mobile app
+Both start the API at `http://localhost:4001`. Open
+`http://localhost:4001/api/v1/docs` to check it.
+
+Without an email provider, emails are printed in the log, so you can copy the
+verification link from there. Without Redis, everything works except scheduled
+reminders.
+
+### 2. Start the app
+
+Create `mobile/.env` with the address of the API:
+
+```bash
+EXPO_PUBLIC_API_URL=http://10.0.2.2:4001/api/v1
+```
+
+| Where the app runs | Address to use |
+| --- | --- |
+| Android emulator | `http://10.0.2.2:4001/api/v1` |
+| iOS simulator or web | `http://localhost:4001/api/v1` |
+| Real phone on the same Wi-Fi | `http://YOUR-COMPUTER-IP:4001/api/v1` |
+
+The address must end with `/api/v1`. If you leave it out, the app uses the live API.
 
 ```bash
 cd mobile
 npm ci
-npm start                     # then open with Expo Go, an emulator, or a dev build
+npm start
 ```
 
-Point the app at your backend with `EXPO_PUBLIC_API_URL` (include the `/api/v1`
-path). Set it in an Expo `.env` file or your shell before starting:
+Push notifications do not work in Expo Go on Android. Use a
+[build](#build-the-android-app) to test them.
 
-| Target | `EXPO_PUBLIC_API_URL` |
+## Settings
+
+The backend reads these from `backend/.env`, or from your host's environment
+settings. It refuses to start if a required one is missing or wrong. See
+[`backend/.env.example`](backend/.env.example) for the full list.
+
+| Name | Needed | What it does |
+| --- | --- | --- |
+| `DATABASE_URL` | Always | PostgreSQL connection |
+| `JWT_SECRET` | Always | Signs logins. At least 32 characters. Create one with `openssl rand -base64 48` |
+| `NODE_ENV` | On a server | Set to `production` |
+| `CLIENT_ORIGIN` | On a server | Websites allowed to call the API, separated by commas. `*` allows all |
+| `REDIS_URL` | For reminders | Redis connection |
+| `EMAIL_PROVIDER` | For email | `smtp` (default) or `brevo` |
+| `BREVO_API_KEY` | With `brevo` | Brevo API key |
+| `EMAIL_FROM` | For email | Sender, such as `Macro <you@example.com>`. Must be verified in Brevo |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | With `smtp` | Your mail server |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | For photos | Set all three, or none |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional | The seed creates this admin if it does not exist |
+| `TRUST_PROXY_HOPS` | Optional | Proxies in front of the API. Default is 3 on Render and 1 elsewhere. If it is wrong, users share one rate limit |
+| `ENABLE_WORKER` | Optional | `false` turns the reminder job off |
+
+Never commit a `.env` file. Everything in `mobile/.env` that starts with
+`EXPO_PUBLIC_` ends up inside the app, so never put a secret there.
+
+## Database
+
+There are 16 tables. See the [ERD](backend/docs/ERD.md) for the diagram, every
+column, the delete rules and the indexes.
+
+| Command (in `backend/`) | What it does |
 | --- | --- |
-| Web or iOS simulator | `http://localhost:4001/api/v1` |
-| Android emulator | `http://10.0.2.2:4001/api/v1` |
-| Physical device | `http://<your-LAN-IP>:4001/api/v1` |
+| `npm run migrate` | Apply migrations. Safe for production |
+| `npm run migrate:status` | Show which migrations are missing |
+| `npm run migrate:dev` | Create a new migration. **Local database only** |
+| `npm run db:seed` | Add the starter meals and the optional admin. Safe to run again |
+| `npm run prisma:studio` | Browse the data |
 
-`EXPO_PUBLIC_API_URL` is public app configuration, not a secret. Never put
-database, JWT, or Cloudinary credentials in Expo variables or the app. If unset,
-the app falls back to the hosted production server.
+## API
 
----
+All routes start with `/api/v1`. The full list, with request and response formats,
+is in the [Swagger docs](https://macromate-lsko.onrender.com/api/v1/docs).
 
-## API overview
-
-All versioned routes use the `/api/v1` prefix. The OpenAPI document is served at
-`/api/v1/docs.json`, and Swagger UI at `/api/v1/docs`.
-
-| Area | Route prefix |
+| Area | Route |
 | --- | --- |
-| Authentication | `/auth` |
-| Profile & settings | `/users`, `/settings` |
-| Nutrition | `/nutrition` |
-| Meals | `/meals` |
-| Diary | `/diary` |
-| Water & weight | `/water`, `/weight` |
-| Analytics | `/analytics` |
-| Recipes & planning | `/recipes`, `/meal-plans` |
-| Notifications | `/notifications` |
-| Uploads | `/uploads` |
-| Administration | `/admin` |
+| Login and account | `/auth`, `/users`, `/settings` |
+| Food | `/meals`, `/diary`, `/recipes`, `/meal-plans` |
+| Body | `/water`, `/weight`, `/nutrition` |
+| Statistics | `/analytics` |
+| Notifications and photos | `/notifications`, `/uploads` |
+| Admin | `/admin` |
 
-Successful responses use a consistent envelope; errors return `success: false`
-with a message and, where applicable, field-level `errors`:
+Most routes need a login token: `Authorization: Bearer <access token>`.
+
+Every reply has the same shape:
 
 ```json
-{ "success": true, "message": "Request completed", "data": {}, "meta": {} }
+{ "success": true, "message": "Meal created", "data": {} }
 ```
 
-Health checks: `GET /health`, `GET /health/live`, and `GET /health/ready`.
+```json
+{ "success": false, "message": "Validation failed", "errors": [{ "field": "email", "message": "Invalid email address" }] }
+```
 
----
+Lists may also include `meta` with the page and total. Health checks have no
+prefix: `GET /health` and `GET /health/ready`.
 
-## Security highlights
+## Tests
 
-- Passwords hashed with **Argon2id**; never returned by the API.
-- Short-lived access **JWTs**; refresh tokens stored hashed, rotated on every use,
-  with full session revoke if a reused token is detected.
-- **Account lockout** after repeated failed logins.
-- **Zod validation** on all inputs, reinforced by database CHECK constraints.
-- **Helmet**, a **CORS allow-list**, a global **rate limit**, and a body-size cap.
-- Ownership checks scope user data to its owner; admin routes require the `admin`
-  role. The Cloudinary secret stays on the server — the app only receives a
-  short-lived upload signature.
-
----
-
-## Common commands
-
-**Backend** (run in `backend/`):
-
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Start the API with hot reload |
-| `npm run build` | Generate Prisma Client and compile TypeScript |
-| `npm start` | Start the compiled server |
-| `npm run typecheck` | Run TypeScript checks |
-| `npm test` | Run the Vitest test suite |
-| `npm run migrate` | Apply committed migrations |
-| `npm run db:seed` | Seed shared meals and optional admin account |
-| `npm run prisma:studio` | Open Prisma Studio |
-
-**Mobile** (run in `mobile/`):
-
-| Command | Purpose |
-| --- | --- |
-| `npm start` | Start the Expo dev server |
-| `npm run android` / `ios` / `web` | Start on a specific platform |
-| `npm run lint` | Lint with `expo lint` |
-| `npm run build:android:production` | EAS production APK build |
-
----
-
-## Deployment
-
-- **Backend** — deploy with Docker Compose, or use the included Render Blueprint
-  ([`backend/render.yaml`](backend/render.yaml)), which provisions the API and a
-  PostgreSQL instance and runs migrations + seed on boot.
-- **Mobile** — built in the cloud with **EAS** (profiles in
-  [`mobile/eas.json`](mobile/eas.json)). A static APK download site lives in
-  [`mobile/download-site/`](mobile/download-site/), published via GitHub Actions
-  and Cloudflare R2.
-
-After deploying the backend, set the app's `EXPO_PUBLIC_API_URL` to the public
-API URL with `/api/v1` appended.
-
----
-
-## Testing
-
-The backend suite runs with **Vitest** and **Supertest** and writes to a
-database, so point it at a separate, disposable local database via
-`TEST_DATABASE_URL` (the setup refuses to run against a non-local host):
+The backend tests need their own PostgreSQL database, because they write to it.
+They refuse to run against a database that is not on your computer.
 
 ```bash
 cd backend
 export TEST_DATABASE_URL="postgresql://macro:macro_dev_password@localhost:5432/macromate_test"
 npm test
+npm run typecheck
 ```
 
----
+The app has no automated tests yet. Check it with:
+
+```bash
+cd mobile
+npx tsc --noEmit
+npm run lint
+```
+
+## Deploy the backend
+
+The live API runs on [Render](https://render.com) from `backend/Dockerfile`. Each
+time it starts, it applies new migrations first. If a migration fails, the new
+version does not start.
+
+To set up your own:
+
+1. Create a PostgreSQL database, and a Redis database if you want reminders.
+2. On Render, create a **Web Service** from this repository. Choose **Docker** and
+   set the root directory to `backend`.
+3. Add the [settings](#settings) above. Leave **Docker Command** empty.
+4. Set the **Health Check Path** to `/health/ready`.
+5. Run `npm run db:seed` once from your computer, with `DATABASE_URL` set to the new
+   database, to add the starter meals and your admin.
+
+On Render's free plan, use `EMAIL_PROVIDER=brevo`, because SMTP ports are blocked.
+The server also sleeps when nobody is using it, and **reminders are not sent while it
+sleeps**. Use a paid plan for reminders.
+
+## Build the Android app
+
+Builds run on Expo's servers with [EAS](https://docs.expo.dev/build/introduction/).
+You need to be logged in to an Expo account that can access the project.
+
+```bash
+cd mobile
+npm run build:android:preview       # APK for testing
+npm run build:android:production    # APK for release
+```
+
+EAS does not use your `mobile/.env` file. To build for another server, set
+`EXPO_PUBLIC_API_URL` in the project's environment variables on expo.dev.
+
+Before each release, increase `version` in `mobile/app.json`. Keep the package name
+`com.elijahdev10.macro` and the same signing key, or phones will refuse the update.
+
+**Push notifications** use Firebase. `mobile/google-services.json` is public and
+belongs in the repository. The Firebase **service account key** is secret. Upload it
+on expo.dev under **Credentials**, and never commit it.
+
+## Security
+
+- Passwords are hashed with Argon2id.
+- Login tokens last 15 minutes. Refresh tokens work once and only their hash is
+  stored. If an old one is used again, all of that user's sessions end.
+- Five wrong passwords lock an account for 15 minutes.
+- On the phone, tokens are kept in secure storage (Keystore or Keychain).
+- All input is checked, and users can only reach their own data.
+- Rate limits: 300 requests a minute for each address, and 30 attempts per 15
+  minutes for login, sign-up and password routes.
+- In production, the API will not start with a placeholder `JWT_SECRET`.
+
+Found a security problem? Please contact the author privately instead of opening a
+public issue.
+
+## Known limits
+
+- There are only 8 shared meals.
+- Users can use the app without verifying their email.
+- The **imperial** option is saved, but the app still shows kg and cm.
+- On the web version, pop-up messages do not appear, so delete buttons do nothing.
+- Rate limits and the dashboard cache live in the server's memory, so run only one
+  copy of the API for now.
+- The GitHub workflows in `backend/.github` and `mobile/.github` do not run. GitHub
+  only reads workflows from the main folder of a repository.
+
+## Problems and fixes
+
+| Problem | Fix |
+| --- | --- |
+| Every request returns 404 | `EXPO_PUBLIC_API_URL` must end with `/api/v1` |
+| The app cannot reach a local API | Use the right address from [the table above](#2-start-the-app), and keep the phone on the same Wi-Fi |
+| `column does not exist` in the log | Migrations are missing. Run `npm run migrate` |
+| `JWT_SECRET looks like a placeholder` | Set a real secret |
+| `P3005` during a migration | The database has tables but no migration history. Back it up, then follow [Prisma's baselining guide](https://pris.ly/d/migrate-baseline) |
+| No emails arrive | Look for `Failed to send email` in the log, and check that the sender is verified |
+| No notifications arrive | Check the Firebase key on expo.dev, and use a real build on a real phone |
 
 ## Author
 
-**Elijah Peter**
+Elijah Peter · [@elijah571](https://github.com/elijah571)
 
 ## License
 
-This repository includes an MIT [LICENSE](mobile/LICENSE) file.
+No license has been chosen for this project yet. The file `mobile/LICENSE` comes from
+the Expo starter template and covers only that template.
