@@ -89,6 +89,8 @@ export interface NotificationPreferences {
   breakfastTime: string; lunchTime: string; dinnerTime: string; waterTime: string; weightTime: string;
 }
 export interface NotificationItem { id: string; type: string; title: string; body: string; readAt: string | null; createdAt: string; }
+export type UploadResource = 'meal' | 'recipe';
+export interface UploadSignature { cloudName: string; apiKey: string; timestamp: string; folder: string; signature: string; }
 export interface NotificationDevice { id: string; platform: string; lastSeenAt: string; }
 export interface AdminUser { id: string; email: string; name: string; role: string; emailVerified: boolean; status: string; createdAt: string; updatedAt: string; }
 export interface AdminStats {
@@ -385,6 +387,11 @@ export const api = createApi({
     getRecipe: b.query<Recipe, string>({ query: (id) => `/recipes/${id}`, providesTags: (_r, _e, id) => [{ type: 'Recipe', id }] }),
     createRecipe: b.mutation<Recipe, Partial<Recipe>>({ query: (body) => ({ url: '/recipes', method: 'POST', body }), invalidatesTags: ['Recipe'] }),
     deleteRecipe: b.mutation<null, string>({ query: (id) => ({ url: `/recipes/${id}`, method: 'DELETE' }), invalidatesTags: ['Recipe'] }),
+
+    // --- Uploads ---
+    createUploadSignature: b.mutation<UploadSignature, UploadResource>({
+      query: (resource) => ({ url: '/uploads/cloudinary/signature', method: 'POST', body: { resource } }),
+    }),
 
     // --- Meal plans ---
     getMealPlans: b.query<MealPlan[], void>({ query: () => '/meal-plans', transformResponse: (r: { items: MealPlan[] }) => r.items, providesTags: ['MealPlan'] }),
