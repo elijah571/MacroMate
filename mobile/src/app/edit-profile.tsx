@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { COLORS } from '../../constants/theme';
+import { useVisitKey } from '../hooks/useVisitKey';
 import { useGetProfileQuery, useUpdateProfileMutation, type ProfileUpdate, type ProfileView } from '../services/api';
 
 const GENDERS = ['female', 'male', 'non_binary', 'prefer_not_to_say'];
@@ -23,6 +24,7 @@ function Chips({ options, value, onChange }: { options: string[]; value: string 
 }
 
 export default function EditProfileScreen() {
+  const visit = useVisitKey();
   const { data } = useGetProfileQuery();
   if (!data) {
     return (
@@ -31,7 +33,7 @@ export default function EditProfileScreen() {
       </View>
     );
   }
-  return <ProfileForm profile={data.profile} />;
+  return <ProfileForm key={visit} profile={data.profile} />;
 }
 
 // State is lazily initialized from the loaded profile (no effect needed).
@@ -50,6 +52,11 @@ function ProfileForm({ profile: p }: { profile: ProfileView }) {
   const [timezone, setTimezone] = useState(p.timezone);
 
   async function onSave() {
+    // Other formats can be read as the wrong day: 10/03 would become 3 October.
+    if (dob && !/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
+      Alert.alert('Check your date of birth', 'Use year-month-day, for example 1995-06-15.');
+      return;
+    }
     const body: ProfileUpdate = { name, unitSystem: unit, timezone };
     if (height) body.heightCm = Number(height);
     if (weight) body.weightKg = Number(weight);

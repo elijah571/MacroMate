@@ -3,7 +3,7 @@ import { getAccessToken } from '../services/authTokens';
 import { Redirect, router, Tabs, useSegments } from 'expo-router';
 import { useEffect, useState } from 'react';
 import * as Notifications from 'expo-notifications';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { DiaryProvider } from '../context/DiaryContext';
 import { PushRegistration } from '../components/PushRegistration';
 import { COLORS } from '../../constants/theme';
@@ -36,6 +36,8 @@ function AuthGate() {
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
+    // Notification taps do not exist on web, and asking for one throws there.
+    if (Platform.OS === 'web') return;
     const navigate = (notification: Notifications.Notification) => {
       const url = notification.request.content.data?.url;
       if (typeof url === 'string' && NOTIFICATION_ROUTES.has(url)) {
@@ -125,6 +127,8 @@ function AuthGate() {
 function AppTabs({ hideTabBar = false }: { hideTabBar?: boolean }) {
   return (
     <Tabs
+      // Back returns to the previous screen, not always to Home.
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarStyle: hideTabBar ? { display: 'none' } : undefined,

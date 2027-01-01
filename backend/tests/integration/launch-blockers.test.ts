@@ -39,3 +39,14 @@ describe('client errors are not reported as server errors', () => {
     expect(res.status).toBe(413);
   });
 });
+
+describe('date of birth format', () => {
+  it('refuses day/month dates instead of reading them as month/day', async () => {
+    const login = await request(app).post(`${API}/auth/login`).send({ email: emails[0], password });
+    const auth = { Authorization: `Bearer ${login.body.data.accessToken as string}` };
+    const wrong = await request(app).patch(`${API}/users/me`).set(auth).send({ dateOfBirth: '10/03/1998' });
+    expect(wrong.status).toBe(400);
+    const right = await request(app).patch(`${API}/users/me`).set(auth).send({ dateOfBirth: '1998-03-10' });
+    expect(right.body.data.profile.dateOfBirth).toBe('1998-03-10');
+  });
+});

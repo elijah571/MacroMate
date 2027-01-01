@@ -4,10 +4,15 @@ import { useRouter } from 'expo-router';
 import { useAddDiaryMutation, useCreateMealMutation } from '../services/api';
 import { chooseAndUploadImage } from '../services/cloudinary';
 import type { MealCategory } from '../data/meals';
+import { useVisitKey } from '../hooks/useVisitKey';
 import { COLORS } from '../../constants/theme';
 
 const categories: MealCategory[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 export default function CreateMealScreen() {
+  return <CreateMealForm key={useVisitKey()} />;
+}
+
+function CreateMealForm() {
   const router = useRouter();
   const [name, setName] = useState(''); const [description, setDescription] = useState('');
   const [category, setCategory] = useState<MealCategory>('Lunch');

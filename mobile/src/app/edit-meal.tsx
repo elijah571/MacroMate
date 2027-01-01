@@ -18,12 +18,14 @@ import type { DiaryEntry } from '../context/DiaryContext';
 import type { MealCategory } from '../data/meals';
 import { useCreateMealMutation, useGetDiaryQuery, useGetMealQuery, useUpdateDiaryMutation, useUpdateMealMutation } from '../services/api';
 import { COLORS, SPACING } from '../../constants/theme';
+import { useVisitKey } from '../hooks/useVisitKey';
 
 const categories: MealCategory[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
 export default function EditMealScreen() {
   const router = useRouter();
   const { entryId } = useLocalSearchParams<{ entryId: string }>();
+  const visit = useVisitKey();
   const { data: entries = [], isLoading } = useGetDiaryQuery();
   const entry = entries.find((item) => item.entryId === entryId);
 
@@ -50,7 +52,7 @@ export default function EditMealScreen() {
     );
   }
 
-  return <EditMealForm key={entry.entryId} entry={entry} />;
+  return <EditMealForm key={`${entry.entryId}-${visit}`} entry={entry} />;
 }
 
 function EditMealForm({ entry }: { entry: DiaryEntry }) {

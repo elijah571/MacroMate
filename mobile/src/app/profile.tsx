@@ -4,7 +4,9 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { COLORS } from '../../constants/theme';
-import { useMeQuery, useLogoutMutation, useUnregisterNotificationDeviceMutation } from '../services/api';
+import { useDispatch } from 'react-redux';
+import { api, useMeQuery, useLogoutMutation, useUnregisterNotificationDeviceMutation } from '../services/api';
+import type { AppDispatch } from '../services/store';
 import { getRefreshToken, clearTokens } from '../services/authTokens';
 import { LoadingState } from '../components/ScreenStates';
 
@@ -28,6 +30,7 @@ export default function ProfileScreen() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [unregisterDevice] = useUnregisterNotificationDeviceMutation();
   const router = useRouter();
+  const dispatch = useDispatch<AppDispatch>();
 
   // Never flash the signed-out header while the account is still loading.
   if (isLoading && !account) return <LoadingState label="Loading your profile…" />;
@@ -47,6 +50,8 @@ export default function ProfileScreen() {
     } finally {
       await AsyncStorage.removeItem('@macromate/push-device-id');
       setLoggingOut(false);
+      // Drop cached data so the next person to log in never sees this user's.
+      dispatch(api.util.resetApiState());
     }
   }
 

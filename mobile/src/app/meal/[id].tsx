@@ -1,8 +1,8 @@
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useDiary } from '../../context/DiaryContext';
 import { useGetMealQuery } from '../../services/api';
@@ -18,6 +18,8 @@ export default function MealDetailsScreen() {
   const { addMeal } = useDiary();
   // Guard against a double tap adding the same meal to the diary twice.
   const addedRef = useRef(false);
+  // This screen stays mounted between meals, so allow adding again on each visit.
+  useFocusEffect(useCallback(() => { addedRef.current = false; }, []));
 
   // Show a spinner while loading — never flash "not found" before data arrives.
   if (isLoading || (!meal && !isError)) {

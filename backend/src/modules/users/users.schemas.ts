@@ -5,6 +5,7 @@ import {
   UNIT_SYSTEMS,
   ACTIVITY_LEVELS,
 } from '../../shared/constants/enums.js';
+import { isValidDateString } from '../../shared/utils/datetime.js';
 
 /** Validates an IANA timezone string (e.g. "Europe/London"). */
 const timezone = z.string().refine((tz) => {
@@ -42,8 +43,11 @@ const stringList = z
 export const updateProfileSchema = z
   .object({
     name: z.string().trim().min(1).max(100),
-    dateOfBirth: z.coerce
-      .date()
+    // ISO only: free-form parsing would read 10/03/1998 as 3 October.
+    dateOfBirth: z
+      .string()
+      .refine((v) => isValidDateString(v.slice(0, 10)), 'Date of birth must be YYYY-MM-DD')
+      .pipe(z.coerce.date())
       .refine((d) => d <= new Date(), 'Date of birth must be in the past')
       .refine((d) => {
         const age = (Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000);
