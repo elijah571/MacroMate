@@ -37,9 +37,10 @@ import { uploadsRouter } from './modules/uploads/uploads.routes.js';
 export function createApp(): Express {
   const app = express();
 
-  // Trust the first proxy hop (nginx / load balancer) so client IPs and
-  // rate-limiting work correctly behind a reverse proxy.
-  app.set('trust proxy', 1);
+  // Trust exactly the proxies in front of us, so req.ip is the real client. Too
+  // few and every user shares a proxy's rate limit; too many and a client can
+  // fake its IP with its own X-Forwarded-For header.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.disable('x-powered-by');
 
   // Correlation id first so every downstream log line carries it.

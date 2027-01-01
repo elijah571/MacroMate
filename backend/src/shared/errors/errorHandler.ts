@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
 import { isProduction } from '../../config/env.js';
 import { AppError } from './AppError.js';
@@ -39,6 +40,19 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     // Thrown by express.json() on malformed JSON payloads.
     statusCode = 400;
     message = 'Malformed JSON in request body';
+  } else if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+    // Unique constraint: two requests raced, or the value is already taken.
+    statusCode = 409;
+    message = 'This already exists';
+  } else if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+    statusCode = 404;
+    message = 'Not found';
+  } else if (err?.status === 413) {
+    statusCode = 413;
+    message = 'Request is too large';
+  } else if (err instanceof URIError) {
+    statusCode = 400;
+    message = 'Malformed URL';
   }
 
   // Log server-side with full context; the client only sees a safe message.

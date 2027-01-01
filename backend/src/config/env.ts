@@ -32,6 +32,10 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
 
+  // Number of proxies in front of the API. Needed to read the real client IP for
+  // rate limiting. Render has three (Cloudflare plus its own); see app.ts.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(process.env.RENDER ? 3 : 1),
+
   // Max JSON body size accepted by the API.
   BODY_LIMIT: z.string().default('1mb'),
 

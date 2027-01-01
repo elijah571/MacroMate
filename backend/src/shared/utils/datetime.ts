@@ -6,15 +6,23 @@
  * translate between a user's IANA timezone and UTC instants.
  */
 
+// Formatters are expensive to create, so keep one per timezone.
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
 /** Returns the local calendar date (YYYY-MM-DD) for an instant in a timezone. */
 export function localDateString(tz: string, at: Date = new Date()): string {
   // en-CA formats as YYYY-MM-DD.
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(at);
+  let formatter = dateFormatters.get(tz);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    dateFormatters.set(tz, formatter);
+  }
+  return formatter.format(at);
 }
 
 /** The UTC instant corresponding to local midnight of `dateStr` in `tz`. */

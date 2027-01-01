@@ -141,11 +141,19 @@ type RefreshOutcome =
   | { kind: 'rejected' } // server rejected the refresh token → tokens cleared
   | { kind: 'transient'; result: BaseResult }; // refresh unreachable → keep tokens
 
+// A 401 from these means "wrong credentials" or "bad token", not "access token
+// expired", so they must not trigger a refresh. Every other endpoint can,
+// including /auth/me, which the app calls first on every launch.
+const NO_REFRESH_URLS = new Set([
+  '/auth/login', '/auth/register', '/auth/refresh', '/auth/logout',
+  '/auth/verify-email', '/auth/resend-verification', '/auth/forgot-password', '/auth/reset-password',
+]);
+
 const baseWithRefresh: typeof base = async (args, api, extra) => {
   const accessTokenAtStart = await getAccessToken();
   let result = await base(args, api, extra);
   const requestUrl = typeof args === 'string' ? args : args.url;
-  if (result.error?.status === 401 && !requestUrl.startsWith('/auth/')) {
+  if (result.error?.status === 401 && !NO_REFRESH_URLS.has(requestUrl)) {
     const currentAccessToken = await getAccessToken();
     // A different request already rotated the token after this request started.
     if (currentAccessToken && currentAccessToken !== accessTokenAtStart) {

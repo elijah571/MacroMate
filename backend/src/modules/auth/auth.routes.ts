@@ -18,31 +18,34 @@ import {
 
 /**
  * Auth routes, mounted at /api/v1/auth. The stricter `authRateLimiter` guards
- * the whole module. Public endpoints validate their body; protected endpoints
+ * the endpoints that can be used to guess credentials or send email. Session
+ * upkeep (/refresh, /me, /logout) runs on every app launch, and many phones share
+ * one carrier IP, so those use only the global limiter. Public endpoints validate their body; protected endpoints
  * additionally require a valid access token via `authenticate`.
  */
 export const authRouter = Router();
 
-authRouter.use(authRateLimiter);
-
 // --- Public ---
-authRouter.post('/register', validateBody(registerSchema), asyncHandler(authController.register));
-authRouter.post('/login', validateBody(loginSchema), asyncHandler(authController.login));
+authRouter.post('/register', authRateLimiter, validateBody(registerSchema), asyncHandler(authController.register));
+authRouter.post('/login', authRateLimiter, validateBody(loginSchema), asyncHandler(authController.login));
 authRouter.post('/refresh', validateBody(refreshSchema), asyncHandler(authController.refresh));
 authRouter.post('/logout', validateBody(logoutSchema), asyncHandler(authController.logout));
-authRouter.post('/verify-email', validateBody(verifyEmailSchema), asyncHandler(authController.verifyEmail));
+authRouter.post('/verify-email', authRateLimiter, validateBody(verifyEmailSchema), asyncHandler(authController.verifyEmail));
 authRouter.post(
   '/resend-verification',
+  authRateLimiter,
   validateBody(resendVerificationSchema),
   asyncHandler(authController.resendVerification),
 );
 authRouter.post(
   '/forgot-password',
+  authRateLimiter,
   validateBody(forgotPasswordSchema),
   asyncHandler(authController.forgotPassword),
 );
 authRouter.post(
   '/reset-password',
+  authRateLimiter,
   validateBody(resetPasswordSchema),
   asyncHandler(authController.resetPassword),
 );
@@ -53,6 +56,7 @@ authRouter.get('/sessions', authenticate, asyncHandler(authController.sessions))
 authRouter.post('/logout-all', authenticate, asyncHandler(authController.logoutAll));
 authRouter.post(
   '/change-password',
+  authRateLimiter,
   authenticate,
   validateBody(changePasswordSchema),
   asyncHandler(authController.changePassword),

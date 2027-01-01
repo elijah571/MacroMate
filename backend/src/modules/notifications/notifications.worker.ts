@@ -7,16 +7,28 @@ import { localDateString } from '../../shared/utils/datetime.js';
 import { REMINDERS_QUEUE, type ReminderJob } from './notifications.queue.js';
 import { notificationsService } from './notifications.service.js';
 
+// Creating an Intl.DateTimeFormat is slow and memory-heavy, and the sweep needs
+// one for every reminder of every user. Reuse one per timezone.
+const wallClockFormatters = new Map<string, Intl.DateTimeFormat>();
+function wallClockFormatter(tz: string): Intl.DateTimeFormat {
+  let formatter = wallClockFormatters.get(tz);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+    wallClockFormatters.set(tz, formatter);
+  }
+  return formatter;
+}
+
 /** Builds the UTC Date for a local HH:MM time today in a timezone. */
 export function scheduledForDate(tz: string, dateStr: string, hhmm: string): Date {
   const [year, month, day] = dateStr.split('-').map(Number);
   const [hour, minute] = hhmm.split(':').map(Number);
   const desiredLocal = Date.UTC(year!, month! - 1, day!, hour!, minute!);
   let candidate = new Date(desiredLocal);
-  const formatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
+  const formatter = wallClockFormatter(tz);
   let closestAfterGap: { date: Date; difference: number } | null = null;
   // Offset can change on the target date. Correct iteratively using the actual
   // local wall clock at the candidate instant instead of assuming midnight's offset.
@@ -48,7 +60,10 @@ export function scheduledForDate(tz: string, dateStr: string, hhmm: string): Dat
  * depending on the real wall clock.
  */
 export async function reminderSweep(now: Date = new Date()): Promise<number> {
-  const prefs = await prisma.notificationPreference.findMany({ include: { user: true } });
+  const prefs = await prisma.notificationPreference.findMany({
+    where: { user: { deactivatedAt: null } },
+    include: { user: { select: { timezone: true } } },
+  });
   let created = 0;
 
   for (const pref of prefs) {
@@ -62,12 +77,12 @@ export async function reminderSweep(now: Date = new Date()): Promise<number> {
       { enabled: pref.weightReminders, time: pref.weightTime, type: 'reminder.weight', title: 'Weight check-in', body: 'Log your weight in Macro.', url: '/weight-log' },
     ];
 
+    const candidateDates = [
+      localDateString(tz, now),
+      localDateString(tz, new Date(now.getTime() - 36 * 60 * 60 * 1000)),
+    ];
     for (const r of due) {
       if (!r.enabled) continue;
-      const candidateDates = [
-        localDateString(tz, now),
-        localDateString(tz, new Date(now.getTime() - 36 * 60 * 60 * 1000)),
-      ];
       const scheduledFor = candidateDates
         .map((date) => scheduledForDate(tz, date, r.time))
         .find((scheduled) => now.getTime() >= scheduled.getTime() && now.getTime() - scheduled.getTime() < 5 * 60 * 1000);
