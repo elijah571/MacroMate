@@ -63,6 +63,14 @@ adminRouter.post(
     sendSuccess(res, await adminService.reactivateUser(adminId(req), idParam(req, 'User')), { message: 'User reactivated' });
   }),
 );
+adminRouter.post(
+  '/users/:id/reset-password',
+  asyncHandler(async (req: Request, res: Response) => {
+    const result = await adminService.resetPassword(adminId(req), idParam(req, 'User'));
+    res.setHeader('Cache-Control', 'no-store');
+    sendSuccess(res, result, { message: 'Temporary password created' });
+  }),
+);
 adminRouter.patch(
   '/users/:id/role',
   validateBody(setRoleSchema),

@@ -2,6 +2,7 @@ import type { Prisma, User } from '@prisma/client';
 import { prisma } from '../../shared/infrastructure/prisma.js';
 import { writeAudit } from '../../shared/infrastructure/audit.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import { generateTemporaryPassword, hashPassword } from '../../shared/security/password.js';
 import type { Role } from '../../shared/constants/enums.js';
 import type { ListUsersQuery, ListAuditQuery, AdminListMealsQuery } from './admin.schemas.js';
 
@@ -93,6 +94,26 @@ export const adminService = {
     });
     await writeAudit({ actorId: adminId, action: 'admin.user_reactivated', targetType: 'user', targetId: id });
     return serializeAdminUser(updated);
+  },
+
+  /**
+   * Gives a user a new random password, ends their sessions and clears any
+   * lockout. The password is returned once and stored only as a hash. Admin
+   * accounts are excluded so one admin cannot take over another.
+   */
+  async resetPassword(adminId: string, id: string): Promise<{ temporaryPassword: string }> {
+    const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) throw AppError.notFound('User not found');
+    if (user.role === 'admin') throw AppError.badRequest('Admin passwords cannot be reset here');
+
+    const temporaryPassword = generateTemporaryPassword();
+    const passwordHash = await hashPassword(temporaryPassword);
+    await prisma.$transaction([
+      prisma.user.update({ where: { id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } }),
+      prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+    await writeAudit({ actorId: adminId, action: 'admin.user_password_reset', targetType: 'user', targetId: id });
+    return { temporaryPassword };
   },
 
   async setRole(adminId: string, id: string, role: Role): Promise<AdminUserView> {

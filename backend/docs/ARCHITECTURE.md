@@ -187,7 +187,7 @@ published through GitHub Actions and Cloudflare R2 (see the app repository).
 
 - **Redis is optional.** Without it, there is no notification worker and no
   reminder scheduling. Reminders depend on Redis being configured.
-- **No email.** The app sends no emails, so a forgotten password cannot be reset.
+- **No email.** The app sends no emails, so an admin resets a forgotten password.
 - **Plan entries are not constrained in the database.** A `MealPlanEntry` may
   reference a meal, a recipe, or neither; the service layer enforces the rule.
 - **Analytics are computed, not stored.** Summaries are derived from the diary,

@@ -198,6 +198,7 @@ export const openApiDocument = {
     },
     '/notifications/devices': { post: { tags: ['Notifications'], summary: 'Register push device', responses: { 201: okMessage } } },
     '/admin/users': { get: { tags: ['Admin'], summary: 'List users (admin only)', responses: { 200: okMessage, 403: { $ref: '#/components/responses/Error' } } } },
+    '/admin/users/{id}/reset-password': { post: { tags: ['Admin'], summary: 'Give a user a temporary password (admin only)', responses: { 200: okMessage, 403: { $ref: '#/components/responses/Error' } } } },
     '/admin/stats': { get: { tags: ['Admin'], summary: 'Usage stats (admin only)', responses: { 200: okMessage } } },
   },
 } as const;

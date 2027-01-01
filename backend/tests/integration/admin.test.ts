@@ -80,6 +80,35 @@ describe('Admin — user management', () => {
     expect(login2.status).toBe(200);
   });
 
+  it('resets a password: the temporary one works, the old one and old sessions do not', async () => {
+    const reg = await request(app).post('/api/v1/auth/register').send({ name: 'F', email: emailFor('forgot'), password: PASSWORD });
+    const id = reg.body.data.user.id as string;
+    await prisma.user.update({ where: { id }, data: { lockedUntil: new Date(Date.now() + 600_000) } });
+
+    const res = await request(app).post(`/api/v1/admin/users/${id}/reset-password`).set({ Authorization: `Bearer ${admin.token}` });
+    expect(res.status).toBe(200);
+    const temp = res.body.data.temporaryPassword as string;
+    expect(temp).toMatch(/^[A-Za-z2-9]{12}$/);
+
+    const login = (password: string) => request(app).post('/api/v1/auth/login').send({ email: emailFor('forgot'), password });
+    expect((await login(PASSWORD)).status).toBe(401);
+    expect((await login(temp)).status).toBe(200);
+    const refresh = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: reg.body.data.refreshToken });
+    expect(refresh.status).toBe(401);
+
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'admin.user_password_reset', targetId: id } });
+    expect(JSON.stringify(log)).not.toContain(temp);
+  });
+
+  it('refuses password resets for admins and by ordinary users', async () => {
+    const other = await newAdmin('boss2');
+    const plain = await newUser('plain2');
+    const byAdmin = await request(app).post(`/api/v1/admin/users/${other.id}/reset-password`).set({ Authorization: `Bearer ${admin.token}` });
+    expect(byAdmin.status).toBe(400);
+    const byUser = await request(app).post(`/api/v1/admin/users/${other.id}/reset-password`).set({ Authorization: `Bearer ${plain.token}` });
+    expect(byUser.status).toBe(403);
+  });
+
   it('prevents an admin from suspending themselves', async () => {
     const res = await request(app)
       .post(`/api/v1/admin/users/${admin.id}/suspend`)

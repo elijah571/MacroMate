@@ -351,6 +351,9 @@ export const api = createApi({
       query: (body) => ({ url: '/users/me', method: 'PATCH', body }),
       invalidatesTags: ['Profile', 'User', 'Settings', 'Nutrition', 'Diary', 'Water', 'Analytics', 'Notification', 'NotificationPreferences'],
     }),
+    changePassword: b.mutation<null, { currentPassword: string; newPassword: string }>({
+      query: (body) => ({ url: '/auth/change-password', method: 'POST', body }),
+    }),
     deactivateAccount: b.mutation<null, { password: string }>({
       query: (body) => ({ url: '/users/me/deactivate', method: 'POST', body }),
     }),
@@ -448,6 +451,7 @@ export const api = createApi({
     adminStats: b.query<AdminStats, void>({ query: () => '/admin/stats', providesTags: ['AdminStats'] }),
     adminUsers: b.query<{ items: AdminUser[] }, { search?: string } | void>({ query: (params) => ({ url: '/admin/users', params: params ?? undefined }), providesTags: ['AdminUsers'] }),
     adminSuspend: b.mutation<AdminUser, string>({ query: (id) => ({ url: `/admin/users/${id}/suspend`, method: 'POST' }), invalidatesTags: ['AdminUsers', 'AdminStats'] }),
+    adminResetPassword: b.mutation<{ temporaryPassword: string }, string>({ query: (id) => ({ url: `/admin/users/${id}/reset-password`, method: 'POST' }), invalidatesTags: ['AdminUsers'] }),
     adminReactivate: b.mutation<AdminUser, string>({ query: (id) => ({ url: `/admin/users/${id}/reactivate`, method: 'POST' }), invalidatesTags: ['AdminUsers', 'AdminStats'] }),
   }),
 });
@@ -476,6 +480,7 @@ export const {
   useAddWaterDeltaMutation,
   useGetProfileQuery,
   useUpdateProfileMutation,
+  useChangePasswordMutation,
   useDeactivateAccountMutation,
   useDeleteAccountMutation,
   useGetTargetsQuery,
@@ -510,4 +515,5 @@ export const {
   useAdminUsersQuery,
   useAdminSuspendMutation,
   useAdminReactivateMutation,
+  useAdminResetPasswordMutation,
 } = api;

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import argon2 from 'argon2';
 
 /**
@@ -17,6 +17,14 @@ const ARGON_OPTIONS: argon2.Options = {
 
 export function hashPassword(plain: string): Promise<string> {
   return argon2.hash(plain, ARGON_OPTIONS);
+}
+
+// No 0/O, 1/l/I: these are read out or typed by hand.
+const TEMP_PASSWORD_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+
+/** A random password an admin can pass on to a user who is locked out. */
+export function generateTemporaryPassword(length = 12): string {
+  return Array.from({ length }, () => TEMP_PASSWORD_ALPHABET[randomInt(TEMP_PASSWORD_ALPHABET.length)]).join('');
 }
 
 /** Verifies a password against a stored hash. Never throws — returns false on any error. */

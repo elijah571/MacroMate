@@ -35,7 +35,8 @@ request can take about a minute.
 
 ## Features
 
-- **Account:** sign up, log in, log out, deactivate or delete the account
+- **Account:** sign up, log in, log out, change password, deactivate or delete
+  the account
 - **Meals:** search shared meals, or create your own with a photo
 - **Diary:** log, edit and delete meals, with daily totals and history
 - **Water and weight:** quick water buttons, weight history, averages and BMI
@@ -43,10 +44,11 @@ request can take about a minute.
 - **Statistics:** today, weekly and monthly
 - **Recipes and meal plans:** nutrition per serving and an automatic shopping list
 - **Reminders:** push notifications for meals, water and weight
-- **Admin:** see statistics, and suspend or reactivate users
+- **Admin:** see statistics, suspend or reactivate users, and give a user a temporary
+  password
 
-The API also supports favorite meals, barcode lookup, a list of login sessions and
-changing your password. The app has no screens for these yet.
+The API also supports favorite meals, barcode lookup and a list of login sessions.
+The app has no screens for these yet.
 
 ## How it works
 
@@ -289,8 +291,9 @@ public issue.
 ## Known limits
 
 - There are only 8 shared meals.
-- The app sends no emails. Email addresses are not checked, and a user who forgets
-  their password cannot reset it.
+- The app sends no emails, so email addresses are not checked. A user who forgets
+  their password needs an admin to give them a temporary one. Check who they are
+  before you do.
 - The **imperial** option is saved, but the app still shows kg and cm.
 - On the web version, pop-up messages do not appear, so delete buttons do nothing.
 - Rate limits and the dashboard cache live in the server's memory, so run only one

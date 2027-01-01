@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { COLORS } from '../../constants/theme';
 import {
   useAdminStatsQuery,
   useAdminUsersQuery,
   useAdminSuspendMutation,
   useAdminReactivateMutation,
+  useAdminResetPasswordMutation,
+  type AdminUser,
 } from '../services/api';
 import { ErrorState, LoadingState } from '../components/ScreenStates';
 
@@ -18,7 +20,10 @@ export default function AdminScreen() {
   const { data: users, isFetching: usersFetching } = useAdminUsersQuery(search ? { search } : undefined);
   const [suspend, { isLoading: suspending }] = useAdminSuspendMutation();
   const [reactivate, { isLoading: reactivating }] = useAdminReactivateMutation();
-  const busy = suspending || reactivating;
+  const [resetPassword, { isLoading: resetting }] = useAdminResetPasswordMutation();
+  // Shown once, right after a reset. The server keeps only a hash.
+  const [issued, setIssued] = useState<{ userId: string; password: string } | null>(null);
+  const busy = suspending || reactivating || resetting;
 
   async function changeStatus(id: string, action: 'suspend' | 'reactivate') {
     if (busy) return; // ignore double taps while a status change is in flight
@@ -28,6 +33,24 @@ export default function AdminScreen() {
     } catch {
       Alert.alert('Could not update account', 'The user status was not changed. Please try again.');
     }
+  }
+
+  function confirmReset(user: AdminUser) {
+    Alert.alert('Reset password', `Give ${user.name} a temporary password? They will be logged out everywhere.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reset',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const { temporaryPassword } = await resetPassword(user.id).unwrap();
+            setIssued({ userId: user.id, password: temporaryPassword });
+          } catch {
+            Alert.alert('Could not reset password', 'Nothing was changed. Please try again.');
+          }
+        },
+      },
+    ]);
   }
 
   if (statsLoading && !stats) return <LoadingState label="Loading admin dashboard…" />;
@@ -69,6 +92,23 @@ export default function AdminScreen() {
             <Text style={styles.userName}>{u.name} {u.role === 'admin' ? '· admin' : ''}</Text>
             <Text style={styles.userEmail}>{u.email}</Text>
             <Text style={[styles.userStatus, u.status !== 'active' && { color: COLORS.danger }]}>{u.status}</Text>
+            {u.role !== 'admin' && (
+              <Pressable disabled={busy} onPress={() => confirmReset(u)}>
+                <Text style={styles.resetText}>Reset password</Text>
+              </Pressable>
+            )}
+            {issued?.userId === u.id && (
+              <View style={styles.issued}>
+                <Text style={styles.userEmail}>Temporary password (shown once)</Text>
+                <Text style={styles.issuedPassword} selectable>{issued.password}</Text>
+                <View style={styles.issuedActions}>
+                  <Pressable onPress={() => void Share.share({ message: issued.password }).catch(() => undefined)}>
+                    <Text style={styles.resetText}>Share</Text>
+                  </Pressable>
+                  <Pressable onPress={() => setIssued(null)}><Text style={styles.resetText}>Hide</Text></Pressable>
+                </View>
+              </View>
+            )}
           </View>
           {u.status === 'suspended' ? (
             <Pressable style={[styles.reactivateBtn, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => void changeStatus(u.id, 'reactivate')}>
@@ -111,6 +151,10 @@ const styles = StyleSheet.create({
   userName: { fontSize: 15, fontWeight: '700', color: COLORS.textStrong },
   userEmail: { fontSize: 12, color: COLORS.textTertiary, marginTop: 2 },
   userStatus: { fontSize: 11, color: COLORS.success, marginTop: 4, textTransform: 'capitalize' },
+  resetText: { color: COLORS.primary, fontWeight: '700', fontSize: 13, paddingVertical: 8 },
+  issued: { backgroundColor: COLORS.surfaceSoft, borderRadius: 10, padding: 12, marginTop: 4 },
+  issuedPassword: { fontSize: 18, fontWeight: '700', color: COLORS.textStrong, marginTop: 4, letterSpacing: 1 },
+  issuedActions: { flexDirection: 'row', gap: 20 },
   suspendBtn: { backgroundColor: COLORS.dangerLight, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
   suspendText: { color: COLORS.danger, fontWeight: '700', fontSize: 13 },
   reactivateBtn: { backgroundColor: COLORS.surfaceSoft, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },

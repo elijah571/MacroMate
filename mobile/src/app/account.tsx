@@ -7,6 +7,7 @@ import { COLORS } from '../../constants/theme';
 import {
   api,
   useGetProfileQuery,
+  useChangePasswordMutation,
   useDeactivateAccountMutation,
   useDeleteAccountMutation,
 } from '../services/api';
@@ -20,7 +21,10 @@ export default function AccountScreen() {
   const { data, isLoading, isError, refetch } = useGetProfileQuery();
   const [deactivate] = useDeactivateAccountMutation();
   const [deleteAccount] = useDeleteAccountMutation();
+  const [changePassword, { isLoading: changing }] = useChangePasswordMutation();
   const [password, setPassword] = useState('');
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const profile = data?.profile;
 
   if (isLoading && !profile) return <LoadingState label="Loading your account…" />;
@@ -30,6 +34,21 @@ export default function AccountScreen() {
     await clearTokens();
     dispatch(api.util.resetApiState());
     router.replace('/auth');
+  }
+
+  async function onChangePassword() {
+    if (!oldPassword || newPassword.length < 8) {
+      Alert.alert('Check your passwords', 'Enter your current password and a new one with at least 8 characters.');
+      return;
+    }
+    try {
+      await changePassword({ currentPassword: oldPassword, newPassword }).unwrap();
+      Alert.alert('Password changed', 'Log in with your new password.');
+      await clearAndExit();
+    } catch (e) {
+      const err = e as { data?: { message?: string } };
+      Alert.alert('Could not change password', err.data?.message ?? 'Check your connection and try again.');
+    }
   }
 
   function confirm(kind: 'deactivate' | 'delete') {
@@ -75,7 +94,14 @@ export default function AccountScreen() {
         <Text style={styles.infoValue}>{profile?.email ?? '—'}</Text>
       </View>
 
-      <Text style={styles.sectionTitle}>Confirm with password</Text>
+      <Text style={styles.sectionTitle}>Change password</Text>
+      <TextInput style={styles.input} value={oldPassword} onChangeText={setOldPassword} placeholder="Your current password" placeholderTextColor={COLORS.placeholder} secureTextEntry autoCapitalize="none" />
+      <TextInput style={[styles.input, { marginTop: 10 }]} value={newPassword} onChangeText={setNewPassword} placeholder="New password (8 characters minimum)" placeholderTextColor={COLORS.placeholder} secureTextEntry autoCapitalize="none" />
+      <Pressable style={[styles.changeBtn, changing && { opacity: 0.6 }]} disabled={changing} onPress={() => void onChangePassword()}>
+        <Text style={styles.deleteText}>{changing ? 'Saving…' : 'Change password'}</Text>
+      </Pressable>
+
+      <Text style={styles.sectionTitle}>Deactivate or delete</Text>
       <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder="Current password" secureTextEntry />
 
       <Pressable style={styles.deactivateBtn} onPress={() => confirm('deactivate')}>
@@ -103,6 +129,7 @@ const styles = StyleSheet.create({
   infoValue: { fontSize: 16, fontWeight: '700', color: COLORS.textStrong, marginTop: 4 },
   sectionTitle: { fontSize: 15, fontWeight: 'bold', color: COLORS.text, marginTop: 28, marginBottom: 12 },
   input: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.inputBorder, borderRadius: 12, padding: 14, color: COLORS.textStrong },
+  changeBtn: { backgroundColor: COLORS.primary, padding: 16, borderRadius: 12, marginTop: 14, alignItems: 'center' },
   deactivateBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: COLORS.surface, padding: 16, borderRadius: 12, marginTop: 24, borderWidth: 1, borderColor: COLORS.warning },
   deactivateText: { color: COLORS.warning, fontWeight: '700' },
   deleteBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: COLORS.danger, padding: 16, borderRadius: 12, marginTop: 14 },
