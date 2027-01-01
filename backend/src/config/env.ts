@@ -50,6 +50,12 @@ const envSchema = z.object({
   MAX_FAILED_LOGINS: z.coerce.number().int().positive().default(5),
   LOCKOUT_MINUTES: z.coerce.number().int().positive().default(15),
 
+  // Email delivery provider. 'smtp' (default) uses nodemailer — good for local
+  // development. 'brevo' uses the Brevo HTTPS REST API, which works on hosts
+  // (e.g. Render free tier) that block outbound SMTP ports. See mailer.ts.
+  EMAIL_PROVIDER: z.enum(['smtp', 'brevo']).default('smtp'),
+  BREVO_API_KEY: z.string().default(''),
+
   // Email (SMTP). When SMTP_HOST is empty, emails are logged instead of sent
   // (local dev) — see shared/email/mailer.ts.
   SMTP_HOST: z.string().default(''),
@@ -101,6 +107,41 @@ export type Env = typeof env;
 
 export const isProduction = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
+
+/**
+ * Heuristic: does a secret look like an un-replaced placeholder rather than a
+ * real, high-entropy value? Exported so it can be unit-tested without importing
+ * the whole (process.exit-on-failure) config module. The min-32-char Zod check
+ * alone happily accepts `REPLACE_WITH_A_REAL_SECRET_................` — this
+ * catches that class of footgun, but only fatally in production.
+ */
+export function looksLikePlaceholder(secret: string): boolean {
+  const placeholderPatterns = [
+    /replace/i,
+    /change[-_ ]?me/i,
+    /placeholder/i,
+    /\byour[-_ ]/i,
+    /example/i,
+    /secret[-_ ]?here/i,
+    /\btodo\b/i,
+    /dummy/i,
+    /x{4,}/i,
+  ];
+  if (placeholderPatterns.some((re) => re.test(secret))) return true;
+  // A single character repeated (e.g. "aaaa…", "0000…") has no real entropy.
+  if (/^(.)\1+$/.test(secret)) return true;
+  return false;
+}
+
+// In production a placeholder JWT_SECRET would forge/validate every token with a
+// publicly-guessable key, so refuse to boot with one.
+if (isProduction && looksLikePlaceholder(env.JWT_SECRET)) {
+  console.error(
+    'Invalid environment configuration: JWT_SECRET looks like a placeholder. ' +
+      'Set a real, high-entropy secret (at least 32 characters) in production.',
+  );
+  process.exit(1);
+}
 
 const cloudinaryValues = [env.CLOUDINARY_CLOUD_NAME, env.CLOUDINARY_API_KEY, env.CLOUDINARY_API_SECRET];
 if (cloudinaryValues.some(Boolean) && cloudinaryValues.some((value) => !value)) {

@@ -43,3 +43,19 @@ export function isValidDateString(value: string): boolean {
   const d = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
+
+/**
+ * Clock-skew tolerance (ms) allowed when rejecting "future" timestamps. Clients
+ * set their own measuredAt/eatenAt from the device clock, which can run a few
+ * minutes ahead of the server, so a small amount of future is accepted.
+ */
+export const FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * True if `at` is not in the future beyond the allowed clock-skew tolerance.
+ * Used to reject future-dated logs, which would otherwise corrupt "today"
+ * totals, latest-weight/BMI, and range analytics.
+ */
+export function isNotFuture(at: Date, now: Date = new Date(), skewMs: number = FUTURE_SKEW_MS): boolean {
+  return at.getTime() <= now.getTime() + skewMs;
+}

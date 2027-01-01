@@ -1,9 +1,11 @@
 import { z } from 'zod';
-import { isValidDateString } from '../../shared/utils/datetime.js';
+import { isValidDateString, isNotFuture } from '../../shared/utils/datetime.js';
+
+const eatenAt = z.coerce.date().refine(isNotFuture, 'eatenAt cannot be in the future');
 
 export const createDiaryEntrySchema = z.object({
   mealId: z.string().uuid('A valid mealId is required'),
-  eatenAt: z.coerce.date().optional(),
+  eatenAt: eatenAt.optional(),
 });
 
 /**
@@ -14,7 +16,7 @@ export const createDiaryEntrySchema = z.object({
 export const updateDiaryEntrySchema = z
   .object({
     mealId: z.string().uuid().optional(),
-    eatenAt: z.coerce.date().optional(),
+    eatenAt: eatenAt.optional(),
   })
   .refine((v) => v.mealId !== undefined || v.eatenAt !== undefined, 'Nothing to update');
 

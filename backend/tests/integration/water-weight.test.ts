@@ -96,6 +96,21 @@ describe('Weight tracking', () => {
     expect(res.status).toBe(400);
   });
 
+  it('rejects a future-dated weight (400) but allows small clock skew', async () => {
+    const token = await newUser('weight-future');
+    const auth = { Authorization: `Bearer ${token}` };
+
+    // An hour in the future is rejected — it would corrupt "latest" weight/BMI.
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const bad = await request(app).post('/api/v1/weight').set(auth).send({ weightKg: 70, measuredAt: future });
+    expect(bad.status).toBe(400);
+
+    // A couple of minutes ahead (device clock skew) is accepted.
+    const skew = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+    const ok = await request(app).post('/api/v1/weight').set(auth).send({ weightKg: 70, measuredAt: skew });
+    expect(ok.status).toBe(201);
+  });
+
   it('keeps profile weight synchronized when deleting newest, older, and final entries', async () => {
     const token = await newUser('weight-delete');
     const auth = { Authorization: `Bearer ${token}` };

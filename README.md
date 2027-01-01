@@ -12,9 +12,9 @@ This repository is a monorepo containing two applications:
 | [`backend/`](backend/) | REST API that powers the app | Node.js 24 · TypeScript · Express 5 · PostgreSQL · Prisma |
 | [`mobile/`](mobile/) | Cross-platform mobile client | Expo (SDK 58) · React Native · React 19 · Redux Toolkit |
 
-The mobile app talks to the backend over HTTPS at `/api/v1`. Each part also has
-its own detailed README — [`backend/README.md`](backend/README.md) and
-[`mobile/README.md`](mobile/README.md) — with deeper, component-specific guidance.
+The mobile app talks to the backend over HTTPS at `/api/v1`. Each part lives in
+its own directory — [`backend/`](backend/) and [`mobile/`](mobile/) — and this
+README is the single source of setup and operational guidance for both.
 
 ---
 
@@ -215,12 +215,11 @@ Health checks: `GET /health`, `GET /health/live`, and `GET /health/ready`.
 
 - **Backend** — deploy with Docker Compose, or use the included Render Blueprint
   ([`backend/render.yaml`](backend/render.yaml)), which provisions the API and a
-  PostgreSQL instance and runs migrations + seed on boot. See
-  [`backend/README.md`](backend/README.md#deployment) for full instructions.
+  PostgreSQL instance and runs migrations + seed on boot.
 - **Mobile** — built in the cloud with **EAS** (profiles in
   [`mobile/eas.json`](mobile/eas.json)). A static APK download site lives in
   [`mobile/download-site/`](mobile/download-site/), published via GitHub Actions
-  and Cloudflare R2. See [`mobile/README.md`](mobile/README.md#eas-builds).
+  and Cloudflare R2.
 
 After deploying the backend, set the app's `EXPO_PUBLIC_API_URL` to the public
 API URL with `/api/v1` appended.

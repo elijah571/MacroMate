@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RefreshCoordinator } from '../../../macro/src/services/refreshCoordinator.ts';
+import { RefreshCoordinator } from '../../../mobile/src/services/refreshCoordinator.ts';
 
 describe('mobile refresh coordination', () => {
   it('shares one refresh across five simultaneous unauthorized requests', async () => {

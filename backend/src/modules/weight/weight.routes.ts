@@ -7,10 +7,14 @@ import { validateBody } from '../../shared/middleware/validate.js';
 import { sendSuccess } from '../../shared/http/response.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { weightService, type CreateWeightInput } from './weight.service.js';
+import { isNotFuture } from '../../shared/utils/datetime.js';
 
 const createSchema = z.object({
   weightKg: z.number().min(1).max(500),
-  measuredAt: z.coerce.date().optional(),
+  measuredAt: z.coerce
+    .date()
+    .refine(isNotFuture, 'measuredAt cannot be in the future')
+    .optional(),
   note: z.string().trim().max(500).optional(),
 });
 

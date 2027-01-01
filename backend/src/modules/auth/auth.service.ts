@@ -3,6 +3,7 @@ import { prisma } from '../../shared/infrastructure/prisma.js';
 import { writeAudit } from '../../shared/infrastructure/audit.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { env } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
 import { hashPassword, verifyPassword, getDummyHash } from '../../shared/security/password.js';
 import {
   signAccessToken,
@@ -55,9 +56,18 @@ async function issueSession(
   };
 }
 
-async function dispatchVerificationEmail(user: User): Promise<void> {
+/**
+ * Sends the verification email WITHOUT blocking the caller. Email delivery can
+ * be slow or hang (e.g. a host that blocks outbound SMTP), so it must never sit
+ * in the request path: the account already exists, so we dispatch in the
+ * background and only log failures. The mailer itself also times out and never
+ * throws; the `.catch` here is a final backstop.
+ */
+function dispatchVerificationEmail(user: User): void {
   const token = signPurposeToken('verify_email', user.id, env.EMAIL_VERIFICATION_TTL);
-  await sendVerificationEmail(user.email, user.name, token);
+  void sendVerificationEmail(user.email, user.name, token).catch((err) => {
+    logger.error({ err, userId: user.id }, 'Failed to dispatch verification email');
+  });
 }
 
 export const authService = {
@@ -73,7 +83,7 @@ export const authService = {
     });
 
     const session = await issueSession(user, device);
-    await dispatchVerificationEmail(user);
+    dispatchVerificationEmail(user);
     await writeAudit({ actorId: user.id, action: 'user.registered', targetType: 'user', targetId: user.id });
     return session;
   },
@@ -218,7 +228,7 @@ export const authService = {
   async resendVerification(email: string): Promise<{ message: string }> {
     const user = await prisma.user.findUnique({ where: { email } });
     if (user && !user.emailVerifiedAt) {
-      await dispatchVerificationEmail(user);
+      dispatchVerificationEmail(user);
     }
     return { message: GENERIC_EMAIL_RESPONSE };
   },
@@ -232,7 +242,10 @@ export const authService = {
         env.PASSWORD_RESET_TTL,
         fingerprint(user.passwordHash),
       );
-      await sendPasswordResetEmail(user.email, user.name, token);
+      // Dispatch without blocking the response (see dispatchVerificationEmail).
+      void sendPasswordResetEmail(user.email, user.name, token).catch((err) => {
+        logger.error({ err, userId: user.id }, 'Failed to dispatch password reset email');
+      });
     }
     return { message: GENERIC_EMAIL_RESPONSE };
   },

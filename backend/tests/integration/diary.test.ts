@@ -57,6 +57,16 @@ describe('Diary', () => {
     expect(res.body.data.length).toBeGreaterThanOrEqual(1);
   });
 
+  it('rejects a future-dated entry (400)', async () => {
+    // A future eatenAt would pollute today's totals and range analytics.
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const res = await request(app)
+      .post('/api/v1/diary')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ mealId, eatenAt: future });
+    expect(res.status).toBe(400);
+  });
+
   it('computes a daily summary with remaining calories (backend-calculated)', async () => {
     const res = await request(app).get('/api/v1/diary/summary').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
