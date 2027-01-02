@@ -396,6 +396,7 @@ public issue.
 | `P3005` during a migration | The database has tables but no migration history. Back it up, then follow [Prisma's baselining guide](https://pris.ly/d/migrate-baseline) |
 | Links on the website show "Not Found" | Add the [rewrite rule](#deploy-the-website) |
 | The website says it could not reach the server | `CLIENT_ORIGIN` on the API must be the website's exact address, without a `/` at the end |
+| A change is on GitHub but not live | Open the API's **Events** on Render. If the deploy failed, Render keeps the old version running. The deploy log says why |
 | No email arrives | Check spam, then the API log. Check that the sender is verified in Brevo, and that Brevo's **Authorized IPs** setting is not blocking your server |
 | No notifications arrive | Check the Firebase key on expo.dev, and use a real build on a real phone |
 

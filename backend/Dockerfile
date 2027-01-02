@@ -36,4 +36,4 @@ EXPOSE 4000
 # the code never runs against an older database, whatever the host's settings.
 # If a migration fails, the server does not start and the deploy fails visibly.
 # (Compose and render.yaml override this to also run the seed.)
-CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/server.js"]
+CMD ["sh", "-c", "node dist/migrate.js && exec node dist/server.js"]
