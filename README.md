@@ -1,7 +1,41 @@
 # MacroMate
 
-MacroMate is a calorie and nutrition tracking app. You log your meals, water and
-weight, and the app shows how you are doing against your daily goals.
+MacroMate is a calorie and nutrition tracking app for Android and the web. You log your
+meals, water and weight, and it shows what is left of your daily goals. One account works
+on both.
+
+### [Download the Android app](https://github.com/elijah571/MacroMate/releases/latest/download/macro.apk)
+
+![Four screens of the phone app: welcome, home, food diary and profile](docs/images/phone-app.png)
+
+## Try it on your phone
+
+1. Open the download link above on an Android phone (Android 7 or newer).
+2. Open the file. If Android asks, allow your browser to install apps.
+3. Create an account with your real email. Enter the 6-digit code we send you, or tap
+   **I will do this later**.
+
+The first screen can take up to a minute to load, because the free server sleeps when
+nobody is using it. After that it is fast.
+
+## The website
+
+| Today | Meals |
+| --- | --- |
+| ![Today: calories left, water, meals and the last 7 days](docs/images/web-today.jpg) | ![Meals: cards with photos, search and filters](docs/images/web-meals.jpg) |
+
+![A 7-day meal plan with its shopping list](docs/images/web-plan.jpg)
+
+## What is interesting in the code
+
+- **Logins that survive bad networks.** Refresh tokens work once. If a stolen one is used
+  again, every session of that user ends. Several requests, or several browser tabs, that
+  expire together still cause only one refresh.
+- **Email codes that are hard to guess.** Six digits, 10 minutes, 5 tries, and a limit on
+  how many are sent. Only a keyed hash is stored.
+- **Deploys that fix themselves.** A database lock left behind in the connection pool once
+  blocked a release. The server now clears it before it updates the database.
+- **Tested.** More than 130 automated tests run against a real PostgreSQL and Redis.
 
 This repository holds all three parts of the project:
 
@@ -21,6 +55,9 @@ request can take about a minute.
 
 ## Contents
 
+- [Try it on your phone](#try-it-on-your-phone)
+- [The website](#the-website)
+- [What is interesting in the code](#what-is-interesting-in-the-code)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Run it on your computer](#run-it-on-your-computer)
@@ -348,6 +385,10 @@ EAS does not use your `mobile/.env` file. To build for another server, set
 
 Before each release, increase `version` in `mobile/app.json`. Keep the package name
 `com.elijahdev10.macro` and the same signing key, or phones will refuse the update.
+
+**Publish it for people to download:** on GitHub, open **Releases > Draft a new release**,
+add a tag such as `v1.1.0`, and attach the APK. Name the file exactly `macro.apk`, so the
+download link at the top of this page always gives the newest version.
 
 **Push notifications** use Firebase. `mobile/google-services.json` is public and
 belongs in the repository. The Firebase **service account key** is secret. Upload it
