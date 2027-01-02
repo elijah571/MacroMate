@@ -10,7 +10,7 @@ function niceMax(value: number): number {
 }
 
 /** Calories per day, with the goal as a line. */
-export function CalorieBars({ days, goal }: { days: { date: string; calories: number }[]; goal: number }) {
+export function CalorieBars({ days, goal, table = true }: { days: { date: string; calories: number }[]; goal: number; table?: boolean }) {
   const [active, setActive] = useState<number | null>(null);
   const max = niceMax(Math.max(goal, ...days.map((d) => d.calories)) * 1.05);
   const slot = innerW / days.length;
@@ -38,9 +38,9 @@ export function CalorieBars({ days, goal }: { days: { date: string; calories: nu
         </svg>
         {shown && active !== null && <div className="tip" style={{ left: `${((PAD.left + slot * (active + 0.5)) / W) * 100}%` }}><strong>{whole(shown.calories)} kcal</strong> {shortDay(shown.date)}</div>}
       </div>
-      <details><summary>Show as a table</summary>
+      {table && <details><summary>Show as a table</summary>
         <table><thead><tr><th>Day</th><th>Calories</th></tr></thead><tbody>{days.map((d) => <tr key={d.date}><td>{shortDay(d.date)}</td><td>{whole(d.calories)}</td></tr>)}</tbody></table>
-      </details>
+      </details>}
     </figure>
   );
 }
@@ -77,5 +77,20 @@ export function WeightLine({ points }: { points: { at: string; kg: number }[] })
         {shown && active !== null && <div className="tip" style={{ left: `${(x(active) / W) * 100}%` }}><strong>{oneDecimal(shown.kg)} kg</strong> {shortDay(shown.at.slice(0, 10))}</div>}
       </div>
     </figure>
+  );
+}
+
+/** A small line with no axes, for showing direction only. */
+export function Sparkline({ values, label }: { values: number[]; label: string }) {
+  if (values.length < 2) return null;
+  const lo = Math.min(...values); const span = Math.max(...values) - lo || 1;
+  const at = values.map((v, i) => [4 + (i / (values.length - 1)) * 232, 8 + (1 - (v - lo) / span) * 48] as const);
+  const end = at[at.length - 1]!;
+  return (
+    <svg className="spark" viewBox="0 0 240 64" role="img" aria-label={label}>
+      <path d={`M${at.map((p) => p.join(',')).join('L')}L${end[0]},64L4,64Z`} className="spark-fill" />
+      <path d={`M${at.map((p) => p.join(',')).join('L')}`} className="line" />
+      <circle className="dot" cx={end[0]} cy={end[1]} r="5" />
+    </svg>
   );
 }

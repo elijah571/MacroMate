@@ -2,7 +2,7 @@ import { api } from './api';
 
 export const {
   useFeaturesQuery, useSignUpMutation, useLogInMutation, useSendVerificationMutation, useVerifyEmailMutation, useForgotPasswordMutation,
-  useResetPasswordMutation, useChangePasswordMutation, useSessionsQuery, useLogOutEverywhereMutation, useDeactivateAccountMutation,
+  useResetPasswordMutation, useSendPasswordCodeMutation, useChangePasswordMutation, useSessionsQuery, useLogOutEverywhereMutation, useDeactivateAccountMutation,
   useDeleteAccountMutation, useProfileQuery, useUpdateProfileMutation, useGoalsQuery, useUpdateGoalsMutation, useTargetsQuery,
   useApplyTargetsMutation, useMealsQuery, useMealQuery, useCreateMealMutation, useUpdateMealMutation, useDeleteMealMutation, useDayQuery,
   useDaySummaryQuery, useHistoryQuery, useLogMealMutation, useRemoveEntryMutation, useWaterQuery, useAddWaterMutation,

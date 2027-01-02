@@ -31,7 +31,6 @@ services:
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
-      WEB_APP_URL: ${WEB_APP_URL:-http://localhost:5173}
       ENABLE_WORKER: ${ENABLE_WORKER:-true}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     command:

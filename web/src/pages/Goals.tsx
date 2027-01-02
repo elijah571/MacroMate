@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useApplyTargetsMutation, useGoalsQuery, useProfileQuery, useTargetsQuery, useUpdateGoalsMutation, useUpdateProfileMutation } from '../api/hooks';
 import type { Goals as GoalsData, Profile, ProfileUpdate } from '../api/types';
@@ -13,24 +14,29 @@ function GoalForm({ goals }: { goals: GoalsData }) {
   const act = useAction();
   const fields = fieldErrors(error);
   return (
-    <form className="inline-form" onSubmit={(e: FormEvent) => { e.preventDefault(); void act(save({ dailyCalorieGoal: Math.round(num(calories)), waterGoalMl: Math.round(num(water)) }).unwrap(), 'Goals saved'); }}>
+    <form className="card stack" onSubmit={(e: FormEvent) => { e.preventDefault(); void act(save({ dailyCalorieGoal: Math.round(num(calories)), waterGoalMl: Math.round(num(water)) }).unwrap(), 'Goals saved'); }}>
+      <h2>Your daily goals</h2>
       <Field label="Calories each day" unit="kcal" type="number" min={500} max={10000} required value={calories} onChange={(e) => setCalories(e.target.value)} error={fields.dailyCalorieGoal} />
       <Field label="Water each day" unit="ml" type="number" min={250} max={10000} required value={water} onChange={(e) => setWater(e.target.value)} error={fields.waterGoalMl} />
-      <Button type="submit" busy={isLoading}>Save goals</Button>
+      <Button type="submit" className="wide" busy={isLoading}>Save goals</Button>
     </form>
   );
 }
 
-function Suggestion() {
-  const { data: targets } = useTargetsQuery();
+function Suggestion({ ready }: { ready: boolean }) {
+  const { data: targets } = useTargetsQuery(undefined, { skip: !ready });
   const [apply, { isLoading }] = useApplyTargetsMutation();
   const act = useAction();
-  if (!targets) return null;
+  if (!ready || !targets) {
+    return <section className="card suggestion"><h2><Sparkles size={20} aria-hidden="true" />A goal made for you</h2><p>Fill in the details below. Macro then works out how many calories fit your body, your activity and what you want.</p></section>;
+  }
   return (
-    <div className="suggestion">
-      <p>From your details, an estimate for you is <strong>{whole(targets.calories)} kcal</strong> a day, with about {whole(targets.macros.proteinG)} g protein, {whole(targets.macros.carbsG)} g carbs and {whole(targets.macros.fatG)} g fat.</p>
-      <Button variant="quiet" busy={isLoading} onClick={() => void act(apply().unwrap(), 'Goal updated')}>Use this goal</Button>
-    </div>
+    <section className="card suggestion">
+      <h2><Sparkles size={20} aria-hidden="true" />A goal made for you</h2>
+      <p className="big"><strong>{whole(targets.calories)}</strong> kcal a day</p>
+      <p>About {whole(targets.macros.proteinG)} g protein, {whole(targets.macros.carbsG)} g carbs and {whole(targets.macros.fatG)} g fat. This is an estimate from your details.</p>
+      <Button variant="gold" busy={isLoading} onClick={() => void act(apply().unwrap(), 'Goal updated')}>Use this goal</Button>
+    </section>
   );
 }
 
@@ -53,8 +59,9 @@ function DetailsForm({ profile }: { profile: Profile }) {
     void act(save(body).unwrap(), 'Details saved');
   }
   return (
-    <form className="form" onSubmit={submit}>
-      <div className="two">
+    <form className="card stack" onSubmit={submit}>
+      <h2>About you</h2>
+      <div className="three">
         <Field label="Date of birth" type="date" max={dayKey()} value={f.dateOfBirth} onChange={(e) => put('dateOfBirth')(e.target.value)} error={fields.dateOfBirth} />
         <Select label="Gender" value={f.gender} onChange={put('gender')} options={[choose, ['female', 'Female'], ['male', 'Male'], ['non_binary', 'Non-binary'], ['prefer_not_to_say', 'Prefer not to say']]} />
         <Field label="Height" unit="cm" type="number" step="any" min={50} max={300} value={f.height} onChange={(e) => put('height')(e.target.value)} error={fields.heightCm} />
@@ -73,11 +80,14 @@ export default function Goals() {
   const profile = useProfileQuery();
   return (
     <>
-      <PageHead title="Goals" />
-      <Loaded query={goals}>{(g) => <GoalForm key={`${g.dailyCalorieGoal}-${g.waterGoalMl}`} goals={g} />}</Loaded>
-      <h2>About you</h2>
-      <p className="muted">Fill these in and Macro works out a calorie goal for you.</p>
-      <Loaded query={profile}>{(p) => <>{p.completion.complete && <Suggestion />}<DetailsForm profile={p} /></>}</Loaded>
+      <PageHead title="Goals" intro="Set your own numbers, or let Macro suggest them." />
+      <div className="dash">
+        <div className="halves">
+          <Loaded query={goals}>{(g) => <GoalForm key={`${g.dailyCalorieGoal}-${g.waterGoalMl}`} goals={g} />}</Loaded>
+          <Suggestion ready={profile.data?.completion.complete ?? false} />
+        </div>
+        <Loaded query={profile}>{(p) => <DetailsForm profile={p} />}</Loaded>
+      </div>
     </>
   );
 }

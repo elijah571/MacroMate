@@ -1,8 +1,8 @@
 # Database ERD
 
 MacroMate uses PostgreSQL. This page shows every table, every column and how the
-tables connect. It matches the four migrations in
-[`prisma/migrations`](../prisma/migrations), up to `20270102100000_refresh_token_rotated_at`.
+tables connect. It matches the six migrations in
+[`prisma/migrations`](../prisma/migrations), up to `20270102130000_shared_meal_photos`.
 
 - [Overview](#overview)
 - [Full diagram](#full-diagram)
@@ -14,7 +14,7 @@ tables connect. It matches the four migrations in
 
 ## Overview
 
-How the 16 tables connect. `||--o{` means one to many. `|o--o{` means the link is
+How the 17 tables connect. `||--o{` means one to many. `|o--o{` means the link is
 optional. `||--o|` means one to zero or one.
 
 ```mermaid
@@ -28,6 +28,7 @@ erDiagram
     users ||--o{ recipes : creates
     users ||--o{ meal_plans : plans
     users ||--o{ refresh_tokens : "signs in with"
+    users ||--o{ email_codes : "is sent"
     users |o--o{ audit_logs : "acts in"
     users ||--o{ devices : registers
     users ||--o{ notifications : receives
@@ -57,6 +58,7 @@ erDiagram
     users ||--o{ recipes : creates
     users ||--o{ meal_plans : plans
     users ||--o{ refresh_tokens : "signs in with"
+    users ||--o{ email_codes : "is sent"
     users |o--o{ audit_logs : "acts in"
     users ||--o{ devices : registers
     users ||--o{ notifications : receives
@@ -91,7 +93,7 @@ erDiagram
         jsonb food_allergies
         text timezone
         text preferred_language
-        timestamptz email_verified_at "nullable, set from the website"
+        timestamptz email_verified_at "nullable, set by an email code"
         int failed_login_count
         timestamptz locked_until "nullable"
         timestamptz deactivated_at "nullable"
@@ -206,6 +208,16 @@ erDiagram
         timestamptz rotated_at "nullable, when a newer token replaced it"
         timestamptz created_at
     }
+    email_codes {
+        uuid user_id PK, FK
+        text purpose PK "verify_email, reset_password or change_password"
+        text code_hash "nullable, keyed hash, null once used"
+        int attempts
+        timestamptz expires_at
+        timestamptz sent_at
+        timestamptz window_started_at
+        int window_count "codes sent in this hour"
+    }
     audit_logs {
         uuid id PK
         uuid actor_id FK "nullable"
@@ -265,6 +277,7 @@ erDiagram
 | `meal_plans` | `MealPlan` | A named plan with a start date |
 | `meal_plan_entries` | `MealPlanEntry` | One planned meal or recipe on one date |
 | `refresh_tokens` | `RefreshToken` | One login session. Only the hash of the token is stored |
+| `email_codes` | `EmailCode` | The latest emailed code for each user and purpose. Only a keyed hash is stored |
 | `audit_logs` | `AuditLog` | Security and admin actions |
 | `devices` | `Device` | Phones that can receive push notifications |
 | `notifications` | `Notification` | Notifications created for a user |

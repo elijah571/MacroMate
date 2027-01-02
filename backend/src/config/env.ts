@@ -47,13 +47,10 @@ const envSchema = z.object({
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(30),
 
-  // Account emails for the web app. All three are needed to send: a Brevo API
-  // key, a sender verified in Brevo, and the web app's address for the links.
+  // Account emails. Both are needed to send: a Brevo API key and a sender
+  // verified in Brevo.
   BREVO_API_KEY: z.string().default(''),
   EMAIL_FROM: z.string().default(''),
-  WEB_APP_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
-  EMAIL_VERIFICATION_TTL: z.string().default('24h'),
-  PASSWORD_RESET_TTL: z.string().default('1h'),
 
   // Brute-force protection / account lockout.
   MAX_FAILED_LOGINS: z.coerce.number().int().positive().default(5),

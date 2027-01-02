@@ -63,6 +63,7 @@ model User {
   searchHistory          MealSearchHistory[]
   meals                  Meal[]
   refreshTokens          RefreshToken[]
+  emailCodes             EmailCode[]
   waterLogs              WaterLog[]
   weightLogs             WeightLog[]
   recipes                Recipe[]
@@ -198,6 +199,24 @@ model AuditLog {
   actor User? @relation(fields: [actorId], references: [id], onUpdate: NoAction)
 
   @@map("audit_logs")
+}
+
+/// One-time codes sent by email. One row per user and purpose.
+model EmailCode {
+  userId          String   @map("user_id") @db.Uuid
+  purpose         String
+  /// Keyed hash. Null once the code is used.
+  codeHash        String?  @map("code_hash")
+  attempts        Int      @default(0)
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(6)
+  sentAt          DateTime @map("sent_at") @db.Timestamptz(6)
+  windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(6)
+  windowCount     Int      @default(1) @map("window_count")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([userId, purpose])
+  @@map("email_codes")
 }
 
 // --- Phase 10: Recipes & meal planning ---

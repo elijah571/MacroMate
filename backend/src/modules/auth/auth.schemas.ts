@@ -35,20 +35,29 @@ export const logoutSchema = z.object({
   refreshToken: z.string().min(1).optional(),
 });
 
-export const verifyEmailSchema = z.object({ token: z.string().min(1, 'Token is required') });
+const code = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
+
+export const verifyEmailSchema = z.object({ email, code });
 
 export const resendVerificationSchema = z.object({ email });
 
 export const forgotPasswordSchema = z.object({ email });
 
 export const resetPasswordSchema = z.object({
-  token: z.string().min(1, 'Token is required'),
+  email,
+  code,
   password,
 });
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required').max(128),
   newPassword: password,
+  // Needed whenever the server can send email.
+  code: code.optional(),
+});
+
+export const changePasswordCodeSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required').max(128),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
@@ -60,3 +69,4 @@ export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ChangePasswordCodeInput = z.infer<typeof changePasswordCodeSchema>;

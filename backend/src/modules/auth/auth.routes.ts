@@ -10,6 +10,7 @@ import {
   refreshSchema,
   logoutSchema,
   changePasswordSchema,
+  changePasswordCodeSchema,
   verifyEmailSchema,
   resendVerificationSchema,
   forgotPasswordSchema,
@@ -31,7 +32,7 @@ authRouter.post('/login', authRateLimiter, validateBody(loginSchema), asyncHandl
 authRouter.post('/refresh', validateBody(refreshSchema), asyncHandler(authController.refresh));
 authRouter.post('/logout', validateBody(logoutSchema), asyncHandler(authController.logout));
 
-// Email links, used by the web app. /features tells it whether email is set up.
+// Codes sent by email. /features tells the apps whether email is set up.
 authRouter.get('/features', authController.features);
 authRouter.post('/verify-email', authRateLimiter, validateBody(verifyEmailSchema), asyncHandler(authController.verifyEmail));
 authRouter.post('/resend-verification', authRateLimiter, validateBody(resendVerificationSchema), asyncHandler(authController.resendVerification));
@@ -42,6 +43,13 @@ authRouter.post('/reset-password', authRateLimiter, validateBody(resetPasswordSc
 authRouter.get('/me', authenticate, asyncHandler(authController.me));
 authRouter.get('/sessions', authenticate, asyncHandler(authController.sessions));
 authRouter.post('/logout-all', authenticate, asyncHandler(authController.logoutAll));
+authRouter.post(
+  '/change-password/code',
+  authRateLimiter,
+  authenticate,
+  validateBody(changePasswordCodeSchema),
+  asyncHandler(authController.changePasswordCode),
+);
 authRouter.post(
   '/change-password',
   authRateLimiter,

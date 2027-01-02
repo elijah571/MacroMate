@@ -21,8 +21,9 @@ const bodyOf = (error: unknown): Body | undefined => {
 export function errorMessage(error: unknown): string {
   const status = (error as { status?: unknown } | undefined)?.status;
   if (status === 'FETCH_ERROR') return 'Could not reach the server. Check your connection and try again.';
-  if (status === 429) return 'Too many tries. Wait a few minutes, then try again.';
   const body = bodyOf(error);
+  // The rate limiter's reply carries an error code. Other 429s say how long to wait.
+  if (status === 429 && (!body?.message || body.errors?.length)) return 'Too many tries. Wait a few minutes, then try again.';
   if (body?.errors?.length && body.message === 'Validation failed') return plain(body.errors[0]!.message);
   if (body?.message && typeof status === 'number' && status < 500) return body.message;
   return 'The server had a problem. Try again in a moment.';

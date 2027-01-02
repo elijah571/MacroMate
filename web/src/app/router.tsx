@@ -3,7 +3,6 @@ import { Layout } from '../components/Layout';
 import { Empty, PageHead } from '../components/ui';
 import ForgotPassword from '../pages/auth/ForgotPassword';
 import LogIn from '../pages/auth/LogIn';
-import ResetPassword from '../pages/auth/ResetPassword';
 import SignUp from '../pages/auth/SignUp';
 import VerifyEmail from '../pages/auth/VerifyEmail';
 import Landing from '../pages/Landing';
@@ -48,7 +47,6 @@ export const router = createBrowserRouter([
       { element: <GuestOnly />, children: [{ path: '/login', element: <LogIn /> }] },
       { element: <GuestOnly next="/verify-email" />, children: [{ path: '/signup', element: <SignUp /> }] },
       { path: '/forgot-password', element: <ForgotPassword /> },
-      { path: '/reset-password', element: <ResetPassword /> },
       { path: '/verify-email', element: <VerifyEmail /> },
       {
         element: <Private />,

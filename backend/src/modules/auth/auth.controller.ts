@@ -10,6 +10,7 @@ import type {
   RefreshInput,
   LogoutInput,
   ChangePasswordInput,
+  ChangePasswordCodeInput,
   VerifyEmailInput,
   ResendVerificationInput,
   ForgotPasswordInput,
@@ -63,25 +64,31 @@ export const authController = {
   },
 
   async verifyEmail(req: Request, res: Response): Promise<void> {
-    await authService.verifyEmail((req.body as VerifyEmailInput).token);
+    const { email, code } = req.body as VerifyEmailInput;
+    await authService.verifyEmail(email, code);
     sendSuccess(res, { verified: true }, { message: 'Email verified' });
   },
 
   // These two answer the same way whether or not the account exists.
   async resendVerification(req: Request, res: Response): Promise<void> {
     await authService.resendVerification((req.body as ResendVerificationInput).email);
-    sendSuccess(res, null, { message: 'If that account needs verifying, an email is on its way' });
+    sendSuccess(res, null, { message: 'If that account needs verifying, a code is on its way' });
   },
 
   async forgotPassword(req: Request, res: Response): Promise<void> {
     await authService.forgotPassword((req.body as ForgotPasswordInput).email);
-    sendSuccess(res, null, { message: 'If that account exists, an email is on its way' });
+    sendSuccess(res, null, { message: 'If that account exists, a code is on its way' });
   },
 
   async resetPassword(req: Request, res: Response): Promise<void> {
-    const { token, password } = req.body as ResetPasswordInput;
-    await authService.resetPassword(token, password);
+    await authService.resetPassword(req.body as ResetPasswordInput);
     sendSuccess(res, null, { message: 'Password changed. Log in with your new password.' });
+  },
+
+  async changePasswordCode(req: Request, res: Response): Promise<void> {
+    if (!req.user) throw AppError.unauthorized();
+    await authService.sendChangePasswordCode(req.user.id, (req.body as ChangePasswordCodeInput).currentPassword);
+    sendSuccess(res, null, { message: 'We emailed you a code' });
   },
 
   async changePassword(req: Request, res: Response): Promise<void> {

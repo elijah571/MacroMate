@@ -1,29 +1,34 @@
+import { ImagePlus, UtensilsCrossed } from 'lucide-react';
 import { useId, useState, type ChangeEvent } from 'react';
 import type { Macros } from '../api/types';
-import { oneDecimal, whole } from '../lib/format';
+import { oneDecimal } from '../lib/format';
+import { sized } from '../lib/photo';
 import { uploadPhoto } from '../lib/upload';
 import { errorMessage } from '../lib/errors';
 
-/** A small photo. Falls back to a plain tile when there is none or it fails to load. */
-export function Thumb({ src, category }: { src: string; category?: string }) {
+/** A photo. Falls back to a plain tile when there is none or it fails to load. */
+export function Thumb({ src, category, width = 480 }: { src: string; category?: string; width?: number }) {
   const [failed, setFailed] = useState(false);
-  if (src && !failed) return <img src={src} alt="" loading="lazy" width="56" height="56" onError={() => setFailed(true)} />;
-  return <span className={`no-photo${category ? ` cat-${category}` : ''}`} aria-hidden="true" />;
+  if (src && !failed) return <img className="thumb" src={sized(src, width)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  return <span className={`thumb no-photo${category ? ` cat-${category}` : ''}`} aria-hidden="true"><UtensilsCrossed size={24} /></span>;
 }
 
-export function MacroList({ macros }: { macros: Macros }) {
+const MACROS = [['protein', 'Protein', 4], ['carbs', 'Carbs', 4], ['fat', 'Fat', 9]] as const;
+
+/** Where the calories come from: each part is a macro's share of the energy. */
+export function MacroSplit({ macros }: { macros: Macros }) {
+  const energy = MACROS.map(([key, label, perGram]) => ({ key, label, grams: macros[key], kcal: macros[key] * perGram }));
+  const total = energy.reduce((sum, m) => sum + m.kcal, 0);
   return (
-    <dl className="macros">
-      <div><dt>Calories</dt><dd>{whole(macros.calories)} kcal</dd></div>
-      <div><dt>Protein</dt><dd>{oneDecimal(macros.protein)} g</dd></div>
-      <div><dt>Carbs</dt><dd>{oneDecimal(macros.carbs)} g</dd></div>
-      <div><dt>Fat</dt><dd>{oneDecimal(macros.fat)} g</dd></div>
-    </dl>
+    <div className="split">
+      {total > 0 && <div className="split-bar" aria-hidden="true">{energy.map((m) => <span key={m.key} className={`m-${m.key}`} style={{ width: `${(m.kcal / total) * 100}%` }} />)}</div>}
+      <dl>{energy.map((m) => <div key={m.key}><dt><i className={`m-${m.key}`} />{m.label}</dt><dd>{oneDecimal(m.grams)} g{total > 0 && <small>{Math.round((m.kcal / total) * 100)}%</small>}</dd></div>)}</dl>
+    </div>
   );
 }
 
 export function Steps({ steps }: { steps: string[] }) {
-  return steps.length ? <><h2>How to make it</h2><ol className="steps">{steps.map((s, i) => <li key={i}>{s}</li>)}</ol></> : null;
+  return steps.length ? <section className="card"><h2>How to make it</h2><ol className="steps">{steps.map((s, i) => <li key={i}>{s}</li>)}</ol></section> : null;
 }
 
 export function LinesField({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (v: string) => void }) {
@@ -58,12 +63,12 @@ export function PhotoField({ value, resource, onChange, onBusy }: { value: strin
   }
   return (
     <div className="field">
-      <label htmlFor={id}>Photo (optional)</label>
-      {value && <img className="photo-small" src={value} alt="Chosen photo" />}
-      <div className="row">
-        <input id={id} type="file" accept="image/*" disabled={state.busy} onChange={(e) => void choose(e)} />
-        {value && <button type="button" className="btn btn-text" onClick={() => onChange('')}>Remove photo</button>}
-      </div>
+      <span className="label">Photo (optional)</span>
+      <label className="drop">
+        {value ? <img src={sized(value, 480)} alt="Chosen photo" /> : <span><ImagePlus size={26} aria-hidden="true" />{state.busy ? 'Uploading…' : 'Choose a photo'}</span>}
+        <input id={id} aria-label="Photo (optional)" type="file" accept="image/*" disabled={state.busy} onChange={(e) => void choose(e)} />
+      </label>
+      {value && <button type="button" className="link" onClick={() => onChange('')}>Remove photo</button>}
       {state.busy && <p className="note" role="status">Uploading…</p>}
       {state.error && <p className="note note-error" role="alert">{state.error}</p>}
     </div>

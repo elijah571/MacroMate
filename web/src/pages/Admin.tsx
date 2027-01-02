@@ -1,7 +1,8 @@
+import { CalendarRange, Search, Users, UtensilsCrossed, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { useAdminStatsQuery, useAdminUsersQuery, useProfileQuery, useResetUserPasswordMutation, useSetUserActiveMutation } from '../api/hooks';
 import type { AdminUser } from '../api/types';
-import { Button, Confirm, Empty, Loaded, PageHead, useAction } from '../components/ui';
+import { Button, Confirm, Empty, Loaded, PageHead, Stat, useAction } from '../components/ui';
 import { whole } from '../lib/format';
 import { useDebounced } from '../lib/useDebounced';
 
@@ -35,23 +36,25 @@ export default function Admin() {
   if (me && me.role !== 'admin') return <><PageHead title="Admin" /><Empty>Only admins can see this page.</Empty></>;
   return (
     <>
-      <PageHead title="Admin" />
+      <PageHead title="Admin" intro="Users and activity across Macro." />
+      <div className="dash">
       {stats.data && (
-        <dl className="macros">
-          <div><dt>Users</dt><dd>{whole(stats.data.users.total)}</dd></div>
-          <div><dt>Active today</dt><dd>{whole(stats.data.activity.activeUsersToday)}</dd></div>
-          <div><dt>Active this week</dt><dd>{whole(stats.data.activity.activeUsersThisWeek)}</dd></div>
-          <div><dt>Meals logged</dt><dd>{whole(stats.data.diary.totalEntries)}</dd></div>
+        <dl className="stats">
+          <Stat icon={Users} label="Users" value={whole(stats.data.users.total)} note={`${whole(stats.data.users.verified)} verified`} />
+          <Stat icon={Zap} label="Active today" value={whole(stats.data.activity.activeUsersToday)} />
+          <Stat icon={CalendarRange} label="Active this week" value={whole(stats.data.activity.activeUsersThisWeek)} />
+          <Stat icon={UtensilsCrossed} label="Meals logged" value={whole(stats.data.diary.totalEntries)} />
         </dl>
       )}
-      <div className="filters"><div className="field grow"><label htmlFor="search">Find a user by name or email</label><input id="search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></div></div>
+      <section className="card">
+      <div className="toolbar"><h2>Users</h2><label className="search"><Search size={20} aria-hidden="true" /><input type="search" aria-label="Find a user by name or email" placeholder="Name or email" value={search} onChange={(e) => setSearch(e.target.value)} /></label></div>
       <Loaded query={users}>
-        {(list) => list.length === 0 ? <Empty>No users match.</Empty> : (
+        {(list) => list.length === 0 ? <p className="muted">No users match.</p> : (
           <div className="scroll"><table className="users">
             <thead><tr><th>Name</th><th>Email</th><th>Status</th><th><span className="sr">Actions</span></th></tr></thead>
             <tbody>{list.map((u) => (
               <tr key={u.id}>
-                <td>{u.name}{u.role === 'admin' && <span className="tag">Admin</span>}</td><td>{u.email}</td><td>{u.status.charAt(0).toUpperCase() + u.status.slice(1)}</td>
+                <td>{u.name}{u.role === 'admin' && <span className="tag">Admin</span>}</td><td>{u.email}{!u.emailVerified && <small>Not verified</small>}</td><td><span className={`tag tag-${u.status}`}>{u.status.charAt(0).toUpperCase() + u.status.slice(1)}</span></td>
                 <td>{u.id !== me?.id && <div className="row end">
                   <Button variant="text" aria-label={`Reset password for ${u.name}`} onClick={() => setResetting(u)}>Reset password</Button>
                   {u.status === 'suspended'
@@ -62,6 +65,8 @@ export default function Admin() {
           </table></div>
         )}
       </Loaded>
+      </section>
+      </div>
       {suspending && (
         <Confirm title={`Suspend ${suspending.name}?`} action="Suspend" busy={isLoading} onClose={() => setSuspending(null)}
           onConfirm={() => void act(setActive({ id: suspending.id, active: false }).unwrap(), `${suspending.name} is suspended`).then((ok) => { if (ok) setSuspending(null); })}>

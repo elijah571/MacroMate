@@ -9,16 +9,15 @@ import {
   generateRefreshToken,
   hashRefreshToken,
   refreshTokenExpiry,
-  signPurposeToken,
-  verifyPurposeToken,
-  fingerprint,
 } from '../../shared/security/tokens.js';
-import { sendPasswordResetEmail, sendVerificationEmail } from '../../shared/email/mailer.js';
+import { emailEnabled, sendCode } from '../../shared/email/mailer.js';
+import { checkCode, issueCode, rejectCode, consumeCode } from './emailCodes.js';
 import { serializeUser, type Session, type DeviceContext } from './auth.types.js';
 import type {
   RegisterInput,
   LoginInput,
   ChangePasswordInput,
+  ResetPasswordInput,
 } from './auth.schemas.js';
 
 /**
@@ -205,40 +204,43 @@ export const authService = {
     return count;
   },
 
-  async verifyEmail(token: string): Promise<void> {
-    const payload = verifyPurposeToken('verify_email', token);
-    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user) throw AppError.badRequest('Invalid or expired token');
-    if (user.emailVerifiedAt) return;
-    await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+  async verifyEmail(email: string, code: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || user.emailVerifiedAt) return rejectCode();
+    await checkCode(user.id, 'verify_email', code);
+    await prisma.$transaction(async (tx) => {
+      await consumeCode(tx, user.id, 'verify_email', code);
+      await tx.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    });
     await writeAudit({ actorId: user.id, action: 'user.email_verified', targetType: 'user', targetId: user.id });
   },
 
+  // These two stay silent when a code was sent a moment ago. Saying so would tell
+  // a stranger that the account exists. The apps show their own countdown.
   async resendVerification(email: string): Promise<void> {
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || user.emailVerifiedAt || user.deactivatedAt) return;
-    sendVerificationEmail(user.email, user.name, signPurposeToken('verify_email', user.id, env.EMAIL_VERIFICATION_TTL));
+    if (!emailEnabled || !user || user.emailVerifiedAt || user.deactivatedAt) return;
+    const issued = await issueCode(user.id, 'verify_email');
+    if ('code' in issued) sendCode('verify_email', user, issued.code);
   },
 
   async forgotPassword(email: string): Promise<void> {
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || user.deactivatedAt) return;
-    // Bound to the current password, so the link stops working once it is used.
-    const token = signPurposeToken('reset_password', user.id, env.PASSWORD_RESET_TTL, fingerprint(user.passwordHash));
-    sendPasswordResetEmail(user.email, user.name, token);
+    if (!emailEnabled || !user || user.deactivatedAt) return;
+    const issued = await issueCode(user.id, 'reset_password');
+    if ('code' in issued) sendCode('reset_password', user, issued.code);
   },
 
-  async resetPassword(token: string, newPassword: string): Promise<void> {
-    const payload = verifyPurposeToken('reset_password', token);
-    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user || payload.fp !== fingerprint(user.passwordHash)) {
-      throw AppError.badRequest('Invalid or expired token');
-    }
-    const passwordHash = await hashPassword(newPassword);
+  async resetPassword({ email, code, password }: ResetPasswordInput): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || user.deactivatedAt) return rejectCode();
+    await checkCode(user.id, 'reset_password', code);
+    const passwordHash = await hashPassword(password);
     await prisma.$transaction(async (tx) => {
+      await consumeCode(tx, user.id, 'reset_password', code);
       await tx.user.update({
         where: { id: user.id },
-        // Opening the link proves the address is theirs, so it also verifies it.
+        // The code proves the address is theirs, so it also verifies it.
         data: { passwordHash, failedLoginCount: 0, lockedUntil: null, emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
       });
       await revokeAllSessions(user.id, tx);
@@ -246,19 +248,48 @@ export const authService = {
     await writeAudit({ actorId: user.id, action: 'user.password_reset', targetType: 'user', targetId: user.id });
   },
 
-  async changePassword(userId: string, input: ChangePasswordInput): Promise<void> {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw AppError.unauthorized();
+  /** Step one of changing a password: prove the current one, then get a code. */
+  async sendChangePasswordCode(userId: string, currentPassword: string): Promise<void> {
+    if (!emailEnabled) throw AppError.badRequest('This server cannot send email, so no code is needed');
+    const user = await this.requirePassword(userId, currentPassword);
+    const issued = await issueCode(user.id, 'change_password');
+    if ('waitSeconds' in issued) {
+      const wait = issued.waitSeconds > 90 ? `${Math.ceil(issued.waitSeconds / 60)} minutes` : `${issued.waitSeconds} seconds`;
+      throw AppError.tooManyRequests(`You can get a new code in ${wait}`);
+    }
+    sendCode('change_password', user, issued.code);
+  },
 
-    const ok = await verifyPassword(user.passwordHash, input.currentPassword);
-    if (!ok) throw AppError.badRequest('Current password is incorrect');
+  async changePassword(userId: string, input: ChangePasswordInput): Promise<void> {
+    const user = await this.requirePassword(userId, input.currentPassword);
+    const { code } = input;
+    if (emailEnabled) {
+      if (!code) {
+        throw AppError.badRequest('Enter the code we emailed you. If this app does not ask for one, update it.', [
+          { field: 'code', message: 'Enter the code we emailed you', code: 'CODE_REQUIRED' },
+        ]);
+      }
+      await checkCode(user.id, 'change_password', code);
+    }
 
     const passwordHash = await hashPassword(input.newPassword);
     await prisma.$transaction(async (tx) => {
+      if (emailEnabled && code) await consumeCode(tx, user.id, 'change_password', code);
       await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
       await revokeAllSessions(user.id, tx);
     });
     await writeAudit({ actorId: user.id, action: 'user.password_changed', targetType: 'user', targetId: user.id });
+  },
+
+  async requirePassword(userId: string, password: string): Promise<User> {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw AppError.unauthorized();
+    if (!(await verifyPassword(user.passwordHash, password))) {
+      throw AppError.badRequest('Current password is incorrect', [
+        { field: 'currentPassword', message: 'Current password is incorrect', code: 'WRONG_PASSWORD' },
+      ]);
+    }
+    return user;
   },
 
   async getSessions(userId: string): Promise<

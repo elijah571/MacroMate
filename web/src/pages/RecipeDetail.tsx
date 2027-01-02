@@ -1,7 +1,8 @@
+import { CalendarPlus, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useDeleteRecipeMutation, useRecipeQuery } from '../api/hooks';
-import { MacroList, Steps } from '../components/food';
+import { MacroSplit, Steps, Thumb } from '../components/food';
 import { Button, Confirm, Loaded, PageHead, useAction } from '../components/ui';
 import { oneDecimal, whole } from '../lib/format';
 
@@ -16,17 +17,19 @@ export default function RecipeDetail() {
       {(r) => (
         <>
           <PageHead title={r.name} back={{ to: '/recipes', label: 'recipes' }}>
-            {r.isOwner && <><Link className="btn btn-quiet" to={`/recipes/${r.id}/edit`}>Edit</Link><Button variant="quiet" onClick={() => setAsking(true)}>Delete</Button></>}
+            {r.isOwner && <><Link className="btn btn-quiet" to={`/recipes/${r.id}/edit`}><Pencil size={18} aria-hidden="true" />Edit</Link><Button variant="quiet" icon={Trash2} onClick={() => setAsking(true)}>Delete</Button></>}
           </PageHead>
           <div className="detail">
-            {r.image && <img className="photo" src={r.image} alt={r.name} />}
-            <div>
-              <p className="muted">For one serving. The recipe makes {r.servings}.</p>
-              <MacroList macros={r.nutrition.perServing} />
+            <div className="detail-photo"><Thumb src={r.image} width={1200} /></div>
+            <section className="card facts">
+              <p className="tagline">One serving. The recipe makes {r.servings}.</p>
+              <p className="big"><strong>{whole(r.nutrition.perServing.calories)}</strong> kcal</p>
+              <MacroSplit macros={r.nutrition.perServing} />
               {r.description && <p className="prose">{r.description}</p>}
-              {r.ingredients.length > 0 && <><h2>Ingredients</h2><ul className="list">{r.ingredients.map((i, n) => <li key={i.id ?? n}><span>{i.name}</span><span className="muted">{oneDecimal(i.amount)} {i.unit}</span><span className="num">{whole(i.calories)} kcal</span></li>)}</ul></>}
-              <Steps steps={r.instructions} />
-            </div>
+              <Link className="btn btn-primary wide" to="/plans"><CalendarPlus size={18} aria-hidden="true" />Add to a meal plan</Link>
+            </section>
+            {r.ingredients.length > 0 && <section className="card"><h2>Ingredients</h2><ul className="list">{r.ingredients.map((i, n) => <li key={i.id ?? n}><span>{i.name}</span><span className="muted">{oneDecimal(i.amount)} {i.unit}</span><span className="num">{whole(i.calories)} kcal</span></li>)}</ul></section>}
+            <Steps steps={r.instructions} />
           </div>
           {asking && (
             <Confirm title={`Delete ${r.name}?`} action="Delete recipe" busy={removing.isLoading} onClose={() => setAsking(false)}

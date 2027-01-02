@@ -3,7 +3,7 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../../src/app.js';
 import { prisma } from '../../src/shared/infrastructure/prisma.js';
-import { signPurposeToken, fingerprint } from '../../src/shared/security/tokens.js';
+import { issueCode, type CodePurpose } from '../../src/modules/auth/emailCodes.js';
 
 const app = createApp();
 
@@ -175,21 +175,36 @@ describe('Auth — refresh grace window', () => {
   });
 });
 
-describe('Auth — email links', () => {
-  const post = (path: string, body: object) => request(app).post(`/api/v1/auth/${path}`).send(body);
+describe('Auth — email codes', () => {
+  const post = (path: string, body: object, token?: string) => {
+    const req = request(app).post(`/api/v1/auth/${path}`);
+    return (token ? req.set('Authorization', `Bearer ${token}`) : req).send(body);
+  };
   const userOf = (label: string) => prisma.user.findUniqueOrThrow({ where: { email: emailFor(label) } });
+  const codeRow = async (label: string, purpose: CodePurpose) =>
+    prisma.emailCode.findUnique({ where: { userId_purpose: { userId: (await userOf(label)).id, purpose } } });
+  /** Skips the one-minute wait between codes. */
+  const age = async (label: string, data: object) =>
+    prisma.emailCode.updateMany({ where: { userId: (await userOf(label)).id }, data });
+  const codeFor = async (label: string, purpose: CodePurpose): Promise<string> => {
+    const issued = await issueCode((await userOf(label)).id, purpose);
+    if (!('code' in issued)) throw new Error(`no code, wait ${issued.waitSeconds}`);
+    return issued.code;
+  };
+  const other = (code: string) => (code === '000000' ? '111111' : '000000');
 
-  it('sign-up itself sends no email and leaves the address unverified', async () => {
-    await registerUser('noverify');
-    expect((await userOf('noverify')).emailVerifiedAt).toBeNull();
-  });
-
-  it('verifies an address with a valid token', async () => {
-    await registerUser('verify');
-    const user = await userOf('verify');
-    const res = await post('verify-email', { token: signPurposeToken('verify_email', user.id, '24h') });
-    expect(res.status).toBe(200);
+  it('verifies an address with the right code, once', async () => {
+    const { email } = await registerUser('verify');
+    expect((await userOf('verify')).emailVerifiedAt).toBeNull();
+    const code = await codeFor('verify', 'verify_email');
+    expect(code).toMatch(/^\d{6}$/);
+    expect((await codeRow('verify', 'verify_email'))?.codeHash).not.toContain(code);
+    const wrong = await post('verify-email', { email, code: other(code) });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.errors[0]).toMatchObject({ field: 'code', code: 'INVALID_CODE' });
+    expect((await post('verify-email', { email, code })).status).toBe(200);
     expect((await userOf('verify')).emailVerifiedAt).not.toBeNull();
+    expect((await post('verify-email', { email, code })).status).toBe(400);
   });
 
   it('answers the same whether or not the account exists', async () => {
@@ -200,29 +215,90 @@ describe('Auth — email links', () => {
       expect([yes.status, no.status]).toEqual([200, 200]);
       expect(yes.body).toEqual(no.body);
     }
+    const body = { code: '123456', password: 'WhateverPass9!' };
+    const yes = await post('reset-password', { email: emailFor('exists'), ...body });
+    const no = await post('reset-password', { email: emailFor('ghost'), ...body });
+    expect(yes.status).toBe(400);
+    expect(yes.body).toEqual(no.body);
   });
 
   it('resets a password once, ends old sessions and verifies the address', async () => {
     const { email, res: reg } = await registerUser('reset');
-    const user = await userOf('reset');
-    const token = signPurposeToken('reset_password', user.id, '1h', fingerprint(user.passwordHash));
-    expect((await post('reset-password', { token, password: 'BrandNewPass9!' })).status).toBe(200);
+    const code = await codeFor('reset', 'reset_password');
+    expect((await post('reset-password', { email, code, password: 'BrandNewPass9!' })).status).toBe(200);
     expect((await post('login', { email, password: 'BrandNewPass9!' })).status).toBe(200);
     expect((await post('login', { email, password: PASSWORD })).status).toBe(401);
     expect((await post('refresh', { refreshToken: reg.body.data.refreshToken })).status).toBe(401);
     expect((await userOf('reset')).emailVerifiedAt).not.toBeNull();
-    expect((await post('reset-password', { token, password: 'YetAnother9!' })).status).toBe(400);
+    expect((await post('reset-password', { email, code, password: 'YetAnother9!' })).status).toBe(400);
   });
 
-  it('refuses a token made for another purpose, or a fake one', async () => {
-    await registerUser('purpose');
-    const user = await userOf('purpose');
-    for (const token of [signPurposeToken('verify_email', user.id, '1h'), 'not.a.jwt']) {
-      expect((await post('reset-password', { token, password: 'WhateverPass9!' })).status).toBe(400);
+  it('a code works for one purpose and one user only', async () => {
+    const { email } = await registerUser('purpose');
+    const { email: stranger } = await registerUser('stranger');
+    const code = await codeFor('purpose', 'verify_email');
+    await codeFor('purpose', 'reset_password');
+    await codeFor('stranger', 'verify_email');
+    const reset = await post('reset-password', { email, code, password: 'WhateverPass9!' });
+    const cross = await post('verify-email', { email: stranger, code });
+    // One chance in a million that two random codes match.
+    expect([reset.status, cross.status]).toEqual([400, 400]);
+  });
+
+  it('stops after 5 tries, even sent together and even with the right code', async () => {
+    const { email } = await registerUser('guess');
+    const code = await codeFor('guess', 'verify_email');
+    const tries = await Promise.all(Array.from({ length: 8 }, () => post('verify-email', { email, code: other(code) })));
+    expect(tries.every((r) => r.status === 400)).toBe(true);
+    expect((await codeRow('guess', 'verify_email'))?.attempts).toBe(5);
+    expect((await post('verify-email', { email, code })).status).toBe(400);
+  });
+
+  it('refuses an expired code', async () => {
+    const { email } = await registerUser('late');
+    const code = await codeFor('late', 'verify_email');
+    await age('late', { expiresAt: new Date(Date.now() - 1000) });
+    expect((await post('verify-email', { email, code })).status).toBe(400);
+  });
+
+  it('waits a minute between codes, allows 5 an hour, and a new code replaces the old', async () => {
+    const { email } = await registerUser('resend');
+    const { id } = await userOf('resend');
+    const first = await codeFor('resend', 'verify_email');
+    expect(await issueCode(id, 'verify_email')).toHaveProperty('waitSeconds');
+    let latest = first;
+    for (let i = 0; i < 4; i++) {
+      await age('resend', { sentAt: new Date(Date.now() - 61_000) });
+      latest = await codeFor('resend', 'verify_email');
     }
+    await age('resend', { sentAt: new Date(Date.now() - 61_000) });
+    expect(await issueCode(id, 'verify_email')).toHaveProperty('waitSeconds');
+    if (first !== latest) expect((await post('verify-email', { email, code: first })).status).toBe(400);
+    expect((await post('verify-email', { email, code: latest })).status).toBe(200);
   });
 
-  it('change-password requires authentication', async () => {
-    expect((await post('change-password', { currentPassword: PASSWORD, newPassword: 'NewPassword9!' })).status).toBe(401);
+  it('two requests at once make one code', async () => {
+    await registerUser('double');
+    const { id } = await userOf('double');
+    const both = await Promise.all([issueCode(id, 'verify_email'), issueCode(id, 'verify_email')]);
+    expect(both.filter((r) => 'code' in r)).toHaveLength(1);
+  });
+
+  it('changing a password needs the current password and a code', async () => {
+    const { email, res } = await registerUser('change');
+    const token = res.body.data.accessToken as string;
+    const body = { currentPassword: PASSWORD, newPassword: 'NewPassword9!' };
+    expect((await post('change-password', body)).status).toBe(401);
+    expect((await post('change-password/code', { currentPassword: 'wrong-one' }, token)).status).toBe(400);
+    const missing = await post('change-password', body, token);
+    expect(missing.body.errors[0].code).toBe('CODE_REQUIRED');
+    expect((await post('change-password/code', { currentPassword: PASSWORD }, token)).status).toBe(200);
+    expect((await post('change-password/code', { currentPassword: PASSWORD }, token)).status).toBe(429);
+    await age('change', { sentAt: new Date(Date.now() - 61_000) });
+    const code = await codeFor('change', 'change_password');
+    expect((await post('change-password', { ...body, code: other(code) }, token)).status).toBe(400);
+    expect((await post('login', { email, password: PASSWORD })).status).toBe(200);
+    expect((await post('change-password', { ...body, code }, token)).status).toBe(200);
+    expect((await post('login', { email, password: 'NewPassword9!' })).status).toBe(200);
   });
 });

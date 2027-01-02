@@ -1,28 +1,31 @@
+import {
+  Bell, CalendarDays, ChartColumn, ChefHat, CirclePlus, History, House, LogOut, MailWarning, Menu, Scale, ShieldCheck, Target, UserRound, UtensilsCrossed, X, type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useFeaturesQuery, useProfileQuery } from '../api/hooks';
 import { logOut } from '../app/store';
-import { useSendVerification } from '../auth/useSendVerification';
-import { Button, WakingNotice } from './ui';
+import { IconButton, WakingNotice } from './ui';
 
-const LINKS = [
-  ['/', 'Today'], ['/meals', 'Meals'], ['/history', 'History'], ['/weight', 'Weight'], ['/stats', 'Statistics'],
-  ['/recipes', 'Recipes'], ['/plans', 'Meal plans'], ['/goals', 'Goals'], ['/reminders', 'Reminders'], ['/account', 'Account'],
-] as const;
+type Item = readonly [to: string, label: string, icon: LucideIcon];
+const DAILY: Item[] = [['/', 'Today', House], ['/meals', 'Meals', UtensilsCrossed], ['/history', 'History', History], ['/weight', 'Weight', Scale], ['/stats', 'Statistics', ChartColumn]];
+const PLAN: Item[] = [['/recipes', 'Recipes', ChefHat], ['/plans', 'Meal plans', CalendarDays], ['/goals', 'Goals', Target], ['/reminders', 'Reminders', Bell]];
 
 export function Brand() {
-  return <Link to="/" className="brand"><img src="/icon-192.png" alt="" width="36" height="36" />Macro</Link>;
+  return <Link to="/" className="brand"><img src="/icon-192.png" alt="" width="40" height="40" />Macro</Link>;
 }
+
+const NavItem = ([to, label, Icon]: Item) => <NavLink key={to} to={to} end={to === '/'}><Icon size={20} aria-hidden="true" />{label}</NavLink>;
 
 function VerifyBanner() {
   const { data: profile } = useProfileQuery();
   const { data: features } = useFeaturesQuery();
-  const { send, status } = useSendVerification(profile?.email);
   if (!profile || profile.emailVerified || !features?.email) return null;
   return (
     <div className="banner">
-      <p>Verify {profile.email} so you can reset your password if you forget it.</p>
-      {status === 'sent' ? <span role="status">Email sent. Check your inbox.</span> : <Button variant="quiet" busy={status === 'sending'} onClick={send}>Send verification email</Button>}
+      <MailWarning size={22} aria-hidden="true" />
+      <p><strong>Verify your email.</strong> Then you can reset your password if you forget it.</p>
+      <Link className="btn btn-dark" to="/verify-email?send=1">Verify now</Link>
     </div>
   );
 }
@@ -41,22 +44,28 @@ export function Layout() {
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to content</a>
-      <aside className={open ? 'side side-open' : 'side'}>
-        <div className="side-top">
-          <Brand />
-          <button type="button" className="menu" aria-expanded={open} aria-controls="nav" onClick={() => setOpen(!open)}>{open ? 'Close' : 'Menu'}</button>
-        </div>
-        <nav id="nav" aria-label="Main">
-          {LINKS.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
-          {profile?.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
-          <button type="button" className="nav-out" onClick={() => void logOut()}>Log out</button>
+      <header className="topbar"><Brand /><IconButton icon={open ? X : Menu} label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="side" onClick={() => setOpen(!open)} /></header>
+      <aside id="side" className={open ? 'side side-open' : 'side'}>
+        <Brand />
+        <nav aria-label="Main">
+          {DAILY.map(NavItem)}
+          <hr />
+          {PLAN.map(NavItem)}
+          {profile?.role === 'admin' && NavItem(['/admin', 'Admin', ShieldCheck])}
         </nav>
+        <div className="me">
+          <NavLink to="/account"><span className="avatar" aria-hidden="true">{profile ? profile.name.trim().charAt(0).toUpperCase() : <UserRound size={18} />}</span><span><strong>{profile?.name ?? 'Account'}</strong><small>Account</small></span></NavLink>
+          <IconButton icon={LogOut} label="Log out" onClick={() => void logOut()} />
+        </div>
       </aside>
       <main id="main" ref={main} tabIndex={-1}>
         <WakingNotice />
         <VerifyBanner />
         <Outlet />
       </main>
+      <nav className="tabs" aria-label="Quick">
+        {NavItem(['/', 'Today', House])}{NavItem(['/meals', 'Log meal', CirclePlus])}{NavItem(['/plans', 'Plans', CalendarDays])}{NavItem(['/stats', 'Statistics', ChartColumn])}{NavItem(['/account', 'Account', UserRound])}
+      </nav>
     </div>
   );
 }

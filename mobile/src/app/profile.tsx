@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { COLORS } from '../../constants/theme';
 import { useDispatch } from 'react-redux';
-import { api, useMeQuery, useLogoutMutation, useUnregisterNotificationDeviceMutation } from '../services/api';
+import { api, useFeaturesQuery, useGetProfileQuery, useMeQuery, useLogoutMutation, useUnregisterNotificationDeviceMutation } from '../services/api';
 import type { AppDispatch } from '../services/store';
 import { getRefreshToken, clearTokens } from '../services/authTokens';
 import { LoadingState } from '../components/ScreenStates';
@@ -26,6 +27,9 @@ const MENU: MenuItem[] = [
 
 export default function ProfileScreen() {
   const { data: account, isLoading } = useMeQuery();
+  const { data: details } = useGetProfileQuery();
+  const { data: features } = useFeaturesQuery();
+  const unverified = features?.email && details && !details.profile.emailVerified;
   const [logout] = useLogoutMutation();
   const [loggingOut, setLoggingOut] = useState(false);
   const [unregisterDevice] = useUnregisterNotificationDeviceMutation();
@@ -79,6 +83,17 @@ export default function ProfileScreen() {
         )}
       </View>
 
+      {unverified ? (
+        <Pressable style={styles.verify} accessibilityRole="button" onPress={() => router.push({ pathname: '/verify-email', params: { send: '1' } })}>
+          <Ionicons name="mail-unread-outline" size={24} color={COLORS.textStrong} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.verifyTitle}>Verify your email</Text>
+            <Text style={styles.verifyText}>So you can reset your password if you forget it.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={COLORS.textStrong} />
+        </Pressable>
+      ) : null}
+
       {account && (
         <View style={styles.menu}>
           {menu.map((item) => (
@@ -103,12 +118,15 @@ export default function ProfileScreen() {
         </Pressable>
       )}
 
-      <Text style={styles.version}>MacroMate v1.0.0</Text>
+      <Text style={styles.version}>Macro v{Constants.expoConfig?.version}</Text>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  verify: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#FFF0C2', borderRadius: 16, padding: 16, marginBottom: 16 },
+  verifyTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textStrong },
+  verifyText: { fontSize: 13, color: '#5C5330', marginTop: 2 },
   container: { flex: 1, backgroundColor: COLORS.pageBackground, paddingHorizontal: 20 },
   header: { alignItems: 'center', marginTop: 55, marginBottom: 24 },
   avatar: { width: 84, height: 84, borderRadius: 42, backgroundColor: COLORS.avatar, alignItems: 'center', justifyContent: 'center' },

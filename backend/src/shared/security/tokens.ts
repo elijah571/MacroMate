@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
 import { AppError } from '../errors/AppError.js';
@@ -7,13 +7,10 @@ import { AppError } from '../errors/AppError.js';
  * Token primitives (§5).
  *
  * - Access tokens: short-lived HS256 JWTs signed with JWT_SECRET.
- * - Purpose tokens: JWTs for email links, each purpose with its own secret.
  * - Refresh tokens: opaque 256-bit random strings. Only a SHA-256 hash is stored
  *   in the DB (refresh_tokens.token_hash), so a database leak never exposes a
  *   usable token.
  */
-
-export type TokenPurpose = 'verify_email' | 'reset_password';
 
 export interface AccessTokenPayload {
   sub: string;
@@ -55,57 +52,6 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
     throw AppError.unauthorized('Invalid access token');
   }
   return decoded as AccessTokenPayload;
-}
-
-// ---- Purpose tokens (email verification / password reset) ------------------
-
-function purposeSecret(purpose: TokenPurpose): string {
-  return createHmac('sha256', env.JWT_SECRET).update(`purpose:${purpose}`).digest('hex');
-}
-
-/**
- * Signs a purpose-scoped token. `fingerprint` binds the token to a piece of
- * server state (e.g. a hash of the current password hash) so it becomes
- * single-use: once that state changes, the token no longer validates.
- */
-export function signPurposeToken(
-  purpose: TokenPurpose,
-  userId: string,
-  ttl: string,
-  fingerprint?: string,
-): string {
-  const payload: Record<string, unknown> = { sub: userId, purpose };
-  if (fingerprint) payload.fp = fingerprint;
-  return jwt.sign(payload, purposeSecret(purpose), { expiresIn: durationToSeconds(ttl) });
-}
-
-export interface PurposeTokenPayload {
-  sub: string;
-  purpose: TokenPurpose;
-  fp?: string;
-}
-
-export function verifyPurposeToken(purpose: TokenPurpose, token: string): PurposeTokenPayload {
-  let decoded: unknown;
-  try {
-    decoded = jwt.verify(token, purposeSecret(purpose), { algorithms: ['HS256'] });
-  } catch {
-    throw AppError.badRequest('Invalid or expired token');
-  }
-  if (
-    typeof decoded !== 'object' ||
-    decoded === null ||
-    (decoded as { purpose?: unknown }).purpose !== purpose ||
-    typeof (decoded as { sub?: unknown }).sub !== 'string'
-  ) {
-    throw AppError.badRequest('Invalid token');
-  }
-  return decoded as PurposeTokenPayload;
-}
-
-/** Stable, non-reversible fingerprint of a value (e.g. the current password hash). */
-export function fingerprint(value: string): string {
-  return createHash('sha256').update(value).digest('hex').slice(0, 32);
 }
 
 // ---- Refresh tokens --------------------------------------------------------

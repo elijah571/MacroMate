@@ -38,10 +38,9 @@ request can take about a minute.
 
 ## Features
 
-- **Account:** sign up, log in, log out, change password, deactivate or delete
-  the account
-- **On the website too:** verify your email, reset a forgotten password by email, see
-  where you are logged in, and log out everywhere
+- **Account:** sign up, log in, verify your email, reset a forgotten password and change
+  your password with 6-digit email codes, deactivate or delete the account
+- **On the website too:** see where you are logged in, and log out everywhere
 - **Meals:** search shared meals, or create your own with a photo
 - **Diary:** log, edit and delete meals, with daily totals and history
 - **Water and weight:** quick water buttons, weight history, averages and BMI
@@ -177,8 +176,7 @@ npm run dev
 Open `http://localhost:5173`. Without a `.env` file, it uses the live API.
 
 On your computer, emails are sent only if you set up [Brevo](#turn-on-emails) in
-`backend/.env`. Otherwise the links for verifying an email and resetting a password
-appear in the backend's log.
+`backend/.env`. Otherwise the codes appear in the backend's log.
 
 ## Settings
 
@@ -194,7 +192,7 @@ settings. It refuses to start if a required one is missing or wrong. See
 | `CLIENT_ORIGIN` | On a server | Websites allowed to call the API, separated by commas. `*` allows all |
 | `REDIS_URL` | For reminders | Redis connection |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | For photos | Set all three, or none |
-| `BREVO_API_KEY`, `EMAIL_FROM`, `WEB_APP_URL` | For emails | See [Turn on emails](#turn-on-emails). Set all three, or none |
+| `BREVO_API_KEY`, `EMAIL_FROM` | For email codes | See [Turn on emails](#turn-on-emails). Set both, or none |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional | The seed creates this admin if it does not exist |
 | `TRUST_PROXY_HOPS` | Optional | Proxies in front of the API. Default is 3 on Render and 1 elsewhere. If it is wrong, users share one rate limit |
 | `ENABLE_WORKER` | Optional | `false` turns the reminder job off |
@@ -205,7 +203,7 @@ website, so never put a secret there.
 
 ## Database
 
-There are 16 tables. See the [ERD](backend/docs/ERD.md) for the diagram, every
+There are 17 tables. See the [ERD](backend/docs/ERD.md) for the diagram, every
 column, the delete rules and the indexes.
 
 | Command (in `backend/`) | What it does |
@@ -306,7 +304,7 @@ On Render, create a **Static Site** from this repository:
 Then, in the site's settings:
 
 1. **Redirects/Rewrites:** source `/*`, destination `/index.html`, action **Rewrite**.
-   Without it, links from emails show "Not Found".
+   Without it, opening or reloading any page but the first shows "Not Found".
 2. **Headers:** path `/*`, name `X-Frame-Options`, value `DENY`. This stops other
    websites from showing yours inside theirs.
 
@@ -316,7 +314,7 @@ end. The phone app does not need it.
 ## Turn on emails
 
 Emails are sent by [Brevo](https://www.brevo.com), which has a free plan. Until this
-is set up, the website hides "Forgot password?" and email verification, and everything
+is set up, both apps hide "Forgot password?" and email verification, and everything
 else works.
 
 1. In Brevo, add and verify a sender under **Senders**.
@@ -328,9 +326,11 @@ else works.
 | --- | --- |
 | `BREVO_API_KEY` | The key from step 2. Keep it secret |
 | `EMAIL_FROM` | `Macro <you@example.com>`, the sender from step 1 |
-| `WEB_APP_URL` | `https://your-site.onrender.com`. Email links open here |
 
 Verifying is asked for, not forced: people can use Macro before they verify.
+
+**If you update an older server:** phones with an older app cannot change their password
+until they install the new one, because the old app does not ask for the code.
 
 ## Build the Android app
 
@@ -361,8 +361,9 @@ on expo.dev under **Credentials**, and never commit it.
 - Five wrong passwords lock an account for 15 minutes.
 - On the phone, tokens are kept in secure storage (Keystore or Keychain). On the
   website, they are in the browser's storage, and the page only runs its own scripts.
-- Email links for verifying last 24 hours. Password reset links last 1 hour and work
-  once.
+- Email codes have 6 digits, last 10 minutes and work once. Each allows 5 tries, a new
+  one can be sent after a minute, and a user gets at most 5 an hour for each purpose.
+  Only a keyed hash is stored.
 - All input is checked, and users can only reach their own data.
 - Rate limits: 300 requests a minute for each address, and 30 attempts per 15
   minutes for login, sign-up and password routes.
@@ -374,8 +375,8 @@ public issue.
 ## Known limits
 
 - There are only 8 shared meals.
-- The phone app has no email verification or password reset. People can do both on the
-  website with the same account, or an admin can give them a temporary password.
+- With email turned on, changing a password needs the emailed code. Someone who signed up
+  with a wrong address cannot get it, so check the address before you help them.
 - Reminders arrive on the phone only. The website can change their times.
 - The **imperial** option is saved, but the app still shows kg and cm.
 - If you run the phone app in a browser with Expo, pop-up messages do not appear, so delete buttons do nothing.

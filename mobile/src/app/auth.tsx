@@ -1,19 +1,91 @@
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useLoginMutation, useRegisterMutation } from '../services/api';
+import { AuthScreen, Notice, PasswordField, PrimaryButton, TextButton, TextField } from '../components/AuthForm';
 import { COLORS } from '../../constants/theme';
 import { useVisitKey } from '../hooks/useVisitKey';
+import { useFeaturesQuery, useLoginMutation, useRegisterMutation, useSendVerificationCodeMutation } from '../services/api';
+import { errorMessage, passwordProblem } from '../services/errors';
+import { setJustSignedUp } from '../services/signUpFlow';
 
-export default function AuthScreen(){
-  const {mode}=useLocalSearchParams<{mode?:string}>();const visit=useVisitKey();
-  return <AuthForm key={`${mode??'login'}-${visit}`} mode={mode}/>;
+export default function AuthRoute() {
+  const { mode, reset, email } = useLocalSearchParams<{ mode?: string; reset?: string; email?: string }>();
+  const visit = useVisitKey();
+  return <AuthForm key={`${mode ?? 'login'}-${email ?? ''}-${visit}`} startWithSignUp={mode === 'register'} wasReset={reset === '1'} startEmail={email ?? ''} />;
 }
 
-function AuthForm({mode}:{mode?:string}){
-  const router=useRouter();const [register,setRegister]=useState(mode==='register');const [name,setName]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');
-  const [login,{isLoading:loggingIn}]=useLoginMutation();const [signUp,{isLoading:signingUp}]=useRegisterMutation();
-  async function submit(){try{if(register){const timezone=Intl.DateTimeFormat().resolvedOptions().timeZone;await signUp({name,email,password,timezone}).unwrap();}else{await login({email,password}).unwrap();}router.replace('/');}catch(e){const error=e as {data?:{message?:string}};Alert.alert('Unable to continue',error.data?.message??'Check your connection and try again.');}}
-  return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS==='ios'?'padding':undefined}><View style={styles.card}><Text style={styles.title}>{register?'Create your account':'Welcome back'}</Text><Text style={styles.subtitle}>Your diary and nutrition settings sync to your account.</Text>{register&&<TextInput style={styles.input} placeholder="Full name" placeholderTextColor={COLORS.placeholder} selectionColor={COLORS.primary} underlineColorAndroid="transparent" value={name} onChangeText={setName} autoCapitalize="words"/>}<TextInput style={styles.input} placeholder="Email" placeholderTextColor={COLORS.placeholder} selectionColor={COLORS.primary} underlineColorAndroid="transparent" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address"/><TextInput style={styles.input} placeholder={register?'Password (8 characters minimum)':'Password'} placeholderTextColor={COLORS.placeholder} selectionColor={COLORS.primary} underlineColorAndroid="transparent" value={password} onChangeText={setPassword} secureTextEntry/><Pressable style={styles.button} onPress={()=>void submit()} disabled={loggingIn||signingUp}><Text style={styles.buttonText}>{loggingIn||signingUp?'Please wait…':register?'Create account':'Log in'}</Text></Pressable><Pressable onPress={()=>setRegister(!register)}><Text style={styles.switch}>{register?'Already have an account? Log in':'New to MacroMate? Create an account'}</Text></Pressable></View></KeyboardAvoidingView>;
+function AuthForm({ startWithSignUp, wasReset, startEmail }: { startWithSignUp: boolean; wasReset: boolean; startEmail: string }) {
+  const router = useRouter();
+  const [signingUp, setSigningUp] = useState(startWithSignUp);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState(startEmail);
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [login, loginState] = useLoginMutation();
+  const [register, registerState] = useRegisterMutation();
+  const [sendCode] = useSendVerificationCodeMutation();
+  const { data: features } = useFeaturesQuery();
+  const busy = loginState.isLoading || registerState.isLoading;
+
+  // The root layout moves on to Home, or to "Verify your email", once the account loads.
+  async function submit() {
+    const address = email.trim();
+    const issue = signingUp && !name.trim() ? 'Enter your name.'
+      : !address ? 'Enter your email address.'
+      : signingUp ? passwordProblem(password, again)
+      : password ? null : 'Enter your password.';
+    setProblem(issue);
+    if (issue) return;
+    try {
+      if (signingUp) {
+        setJustSignedUp(true);
+        await register({ name: name.trim(), email: address, password, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }).unwrap();
+        void sendCode({ email: address });
+      } else {
+        await login({ email: address, password }).unwrap();
+      }
+    } catch (error) {
+      setJustSignedUp(false);
+      setProblem(errorMessage(error));
+    }
+  }
+
+  function switchMode() {
+    setSigningUp(!signingUp);
+    setPassword('');
+    setAgain('');
+    setProblem(null);
+  }
+
+  return (
+    <AuthScreen
+      title={signingUp ? 'Create your account' : 'Welcome back'}
+      intro={signingUp ? 'Your meals, water and weight, on your phone and on the web.' : 'Log in to see how your day is going.'}
+      onBack={() => router.replace('/welcome')}
+    >
+      {wasReset && !signingUp && !problem ? <Notice tone="ok" text="Password changed. Log in with the new one." /> : null}
+      <Notice text={problem} />
+      {signingUp ? <TextField label="Name" icon="person-outline" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" maxLength={100} /> : null}
+      <TextField label="Email" icon="mail-outline" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
+      <PasswordField label="Password" isNew={signingUp} value={password} onChangeText={setPassword} placeholder={signingUp ? 'At least 8 characters' : undefined} onSubmitEditing={signingUp ? undefined : () => void submit()} />
+      {signingUp ? <PasswordField label="Password again" isNew value={again} onChangeText={setAgain} onSubmitEditing={() => void submit()} /> : null}
+      {!signingUp && features?.email ? (
+        <View style={styles.forgot}>
+          <TextButton label="Forgot password?" onPress={() => router.push({ pathname: '/forgot-password', params: { email: email.trim() } })} />
+        </View>
+      ) : null}
+      <PrimaryButton label={signingUp ? 'Create account' : 'Log in'} busyLabel={signingUp ? 'Creating your account…' : 'Logging in…'} busy={busy} onPress={() => void submit()} />
+      <View style={styles.switch}>
+        <Text style={styles.switchText}>{signingUp ? 'Already have an account?' : 'New to Macro?'}</Text>
+        <TextButton label={signingUp ? 'Log in' : 'Create an account'} onPress={switchMode} />
+      </View>
+    </AuthScreen>
+  );
 }
-const styles=StyleSheet.create({page:{flex:1,backgroundColor:COLORS.pageBackground,justifyContent:'center',padding:22},card:{backgroundColor:COLORS.surface,padding:22,borderRadius:18},title:{fontSize:25,fontWeight:'800',color:COLORS.textStrong},subtitle:{color:COLORS.textTertiary,marginTop:8,marginBottom:20,lineHeight:20},input:{backgroundColor:COLORS.surface,borderWidth:1,borderColor:COLORS.inputBorder,borderRadius:12,padding:14,marginBottom:12,color:COLORS.textStrong,includeFontPadding:false,textAlignVertical:'center'},button:{backgroundColor:COLORS.primary,padding:15,borderRadius:12,alignItems:'center',marginTop:4},buttonText:{color:COLORS.onPrimary,fontWeight:'700'},switch:{color:COLORS.primary,textAlign:'center',marginTop:18,fontWeight:'600'}});
+
+const styles = StyleSheet.create({
+  forgot: { alignItems: 'flex-end', marginVertical: -10 },
+  switch: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  switchText: { color: COLORS.textMedium, fontSize: 15 },
+});

@@ -351,7 +351,25 @@ export const api = createApi({
       query: (body) => ({ url: '/users/me', method: 'PATCH', body }),
       invalidatesTags: ['Profile', 'User', 'Settings', 'Nutrition', 'Diary', 'Water', 'Analytics', 'Notification', 'NotificationPreferences'],
     }),
-    changePassword: b.mutation<null, { currentPassword: string; newPassword: string }>({
+    // Codes sent by email. `features` says whether the server can send them.
+    features: b.query<{ email: boolean }, void>({ query: () => '/auth/features' }),
+    sendVerificationCode: b.mutation<null, { email: string }>({
+      query: (body) => ({ url: '/auth/resend-verification', method: 'POST', body }),
+    }),
+    verifyEmail: b.mutation<{ verified: boolean }, { email: string; code: string }>({
+      query: (body) => ({ url: '/auth/verify-email', method: 'POST', body }),
+      invalidatesTags: ['Profile'],
+    }),
+    sendResetCode: b.mutation<null, { email: string }>({
+      query: (body) => ({ url: '/auth/forgot-password', method: 'POST', body }),
+    }),
+    resetPassword: b.mutation<null, { email: string; code: string; password: string }>({
+      query: (body) => ({ url: '/auth/reset-password', method: 'POST', body }),
+    }),
+    sendChangePasswordCode: b.mutation<null, { currentPassword: string }>({
+      query: (body) => ({ url: '/auth/change-password/code', method: 'POST', body }),
+    }),
+    changePassword: b.mutation<null, { currentPassword: string; newPassword: string; code?: string }>({
       query: (body) => ({ url: '/auth/change-password', method: 'POST', body }),
     }),
     deactivateAccount: b.mutation<null, { password: string }>({
@@ -480,6 +498,12 @@ export const {
   useAddWaterDeltaMutation,
   useGetProfileQuery,
   useUpdateProfileMutation,
+  useFeaturesQuery,
+  useSendVerificationCodeMutation,
+  useVerifyEmailMutation,
+  useSendResetCodeMutation,
+  useResetPasswordMutation,
+  useSendChangePasswordCodeMutation,
   useChangePasswordMutation,
   useDeactivateAccountMutation,
   useDeleteAccountMutation,

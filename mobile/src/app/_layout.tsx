@@ -10,11 +10,12 @@ import { COLORS } from '../../constants/theme';
 import { Provider } from 'react-redux';
 import { store } from '../services/store';
 import { useMeQuery } from '../services/api';
+import { takeJustSignedUp } from '../services/signUpFlow';
 import WelcomeScreen from './welcome';
 
-const PUBLIC_ROUTES = new Set(['welcome', 'auth']);
+const PUBLIC_ROUTES = new Set(['welcome', 'auth', 'forgot-password']);
 const NOTIFICATION_ROUTES = new Set(['/diary', '/water', '/weight-log']);
-const AUTH_ROUTES = new Set(['auth']);
+const AUTH_ROUTES = new Set(['auth', 'forgot-password', 'verify-email']);
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
@@ -94,7 +95,8 @@ function AuthGate() {
     return (
       <DiaryProvider>
         <PushRegistration />
-        <AppTabs />
+        <AppTabs hideTabBar={AUTH_ROUTES.has(currentRoute)} />
+        <AfterSignUp />
       </DiaryProvider>
     );
   }
@@ -122,6 +124,14 @@ function AuthGate() {
   if (currentRoute === 'welcome') return <WelcomeScreen />;
   if (PUBLIC_ROUTES.has(currentRoute)) return <AppTabs hideTabBar={AUTH_ROUTES.has(currentRoute)} />;
   return <Redirect href="/welcome" />;
+}
+
+/** Right after sign-up, opens "Check your email" once the tabs are ready. */
+function AfterSignUp() {
+  useEffect(() => {
+    if (takeJustSignedUp()) router.replace('/verify-email');
+  }, []);
+  return null;
 }
 
 function AppTabs({ hideTabBar = false }: { hideTabBar?: boolean }) {
@@ -195,6 +205,8 @@ function AppTabs({ hideTabBar = false }: { hideTabBar?: boolean }) {
       <Tabs.Screen name="meal/[id]" options={{ href: null }} />
       <Tabs.Screen name="welcome" options={{ href: null }} />
       <Tabs.Screen name="auth" options={{ href: null }} />
+      <Tabs.Screen name="forgot-password" options={{ href: null }} />
+      <Tabs.Screen name="verify-email" options={{ href: null }} />
       <Tabs.Screen name="create-meal" options={{ href: null }} />
       <Tabs.Screen name="edit-profile" options={{ href: null }} />
       <Tabs.Screen name="weight-log" options={{ href: null }} />

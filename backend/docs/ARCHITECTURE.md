@@ -187,9 +187,9 @@ published through GitHub Actions and Cloudflare R2 (see the app repository).
 
 - **Redis is optional.** Without it, there is no notification worker and no
   reminder scheduling. Reminders depend on Redis being configured.
-- **Email.** The API sends two emails through Brevo's HTTPS API: verify your email and
-  reset your password. Both links open the website. Sending happens in the background, so
-  a slow mail service never holds up a request. A failed email is logged, not retried.
+- **Email.** Brevo's HTTPS API sends 6-digit codes to verify an email, reset a password or
+  change it. Sending happens in the background, so a slow mail service never holds up a
+  request. A failed email is logged, not retried.
 - **Plan entries are not constrained in the database.** A `MealPlanEntry` may
   reference a meal, a recipe, or neither; the service layer enforces the rule.
 - **Analytics are computed, not stored.** Summaries are derived from the diary,

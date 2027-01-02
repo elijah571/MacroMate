@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSender } from '../../src/shared/email/mailer.js';
+import { buildMail, parseSender } from '../../src/shared/email/mailer.js';
 
 describe('parseSender', () => {
   it.each([
@@ -8,5 +8,15 @@ describe('parseSender', () => {
     ['me@example.com', { email: 'me@example.com' }],
   ])('reads %s', (input, expected) => {
     expect(parseSender(input)).toEqual(expected);
+  });
+});
+
+describe('buildMail', () => {
+  it('puts the code in the subject and both bodies, and escapes the name', () => {
+    const mail = buildMail('reset_password', { email: 'a@b.co', name: '<b>Ada</b>' }, '012345');
+    expect(mail.subject).toBe('012345 is your Macro code');
+    expect(mail.text).toContain('012345');
+    expect(mail.html).toContain('>012345<');
+    expect(mail.html).not.toContain('<b>Ada');
   });
 });

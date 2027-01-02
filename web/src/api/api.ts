@@ -28,13 +28,14 @@ export const api = createApi({
       onQueryStarted: startSession,
     }),
     sendVerification: b.mutation<null, { email: string }>({ query: (body) => ({ url: '/auth/resend-verification', method: 'POST', body }) }),
-    verifyEmail: b.mutation<{ verified: boolean }, { token: string }>({
+    verifyEmail: b.mutation<{ verified: boolean }, { email: string; code: string }>({
       query: (body) => ({ url: '/auth/verify-email', method: 'POST', body }),
       invalidatesTags: ['Profile'],
     }),
     forgotPassword: b.mutation<null, { email: string }>({ query: (body) => ({ url: '/auth/forgot-password', method: 'POST', body }) }),
-    resetPassword: b.mutation<null, { token: string; password: string }>({ query: (body) => ({ url: '/auth/reset-password', method: 'POST', body }) }),
-    changePassword: b.mutation<null, { currentPassword: string; newPassword: string }>({ query: (body) => ({ url: '/auth/change-password', method: 'POST', body }) }),
+    resetPassword: b.mutation<null, { email: string; code: string; password: string }>({ query: (body) => ({ url: '/auth/reset-password', method: 'POST', body }) }),
+    sendPasswordCode: b.mutation<null, { currentPassword: string }>({ query: (body) => ({ url: '/auth/change-password/code', method: 'POST', body }) }),
+    changePassword: b.mutation<null, { currentPassword: string; newPassword: string; code?: string }>({ query: (body) => ({ url: '/auth/change-password', method: 'POST', body }) }),
     sessions: b.query<DeviceSession[], void>({
       query: () => '/auth/sessions',
       transformResponse: (r: { sessions: DeviceSession[] }) => r.sessions,

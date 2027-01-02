@@ -1,14 +1,15 @@
+import { Droplets, Scale, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useRemindersQuery, useUpdateRemindersMutation } from '../api/hooks';
 import type { ReminderSettings } from '../api/types';
-import { Loaded, PageHead, useAction } from '../components/ui';
+import { Loaded, PageHead, Switch, useAction } from '../components/ui';
 
 type TimeKey = 'breakfastTime' | 'lunchTime' | 'dinnerTime' | 'waterTime' | 'weightTime';
 type SwitchKey = 'mealReminders' | 'waterReminders' | 'weightReminders';
-const GROUPS: { key: SwitchKey; label: string; times: [TimeKey, string][] }[] = [
-  { key: 'mealReminders', label: 'Remind me to log meals', times: [['breakfastTime', 'Breakfast'], ['lunchTime', 'Lunch'], ['dinnerTime', 'Dinner']] },
-  { key: 'waterReminders', label: 'Remind me to drink water', times: [['waterTime', 'Time']] },
-  { key: 'weightReminders', label: 'Remind me to weigh myself', times: [['weightTime', 'Time']] },
+const GROUPS: { key: SwitchKey; label: string; hint: string; icon: LucideIcon; times: [TimeKey, string][] }[] = [
+  { key: 'mealReminders', label: 'Meals', hint: 'Log what you eat', icon: UtensilsCrossed, times: [['breakfastTime', 'Breakfast'], ['lunchTime', 'Lunch'], ['dinnerTime', 'Dinner']] },
+  { key: 'waterReminders', label: 'Water', hint: 'Drink enough today', icon: Droplets, times: [['waterTime', 'Time']] },
+  { key: 'weightReminders', label: 'Weight', hint: 'Step on the scale', icon: Scale, times: [['weightTime', 'Time']] },
 ];
 
 function TimeField({ label, value, disabled, onSave }: { label: string; value: string; disabled: boolean; onSave: (v: string) => void }) {
@@ -23,15 +24,17 @@ export default function Reminders() {
   const save = (change: Partial<ReminderSettings>) => void act(update(change).unwrap(), 'Reminders saved');
   return (
     <>
-      <PageHead title="Reminders" />
-      <p className="muted">Reminders arrive on your phone, in the Macro app. Set them here or there.</p>
+      <PageHead title="Reminders" intro="Reminders arrive on your phone, in the Macro app. Set them here or there." />
       <Loaded query={settings}>
-        {(s) => <>{GROUPS.map((g) => (
-          <section key={g.key} className="reminder">
-            <label className="check"><input type="checkbox" checked={s[g.key]} onChange={(e) => save({ [g.key]: e.target.checked })} />{g.label}</label>
-            <div className="row">{g.times.map(([key, label]) => <TimeField key={`${key}-${s[key]}`} label={label} value={s[key]} disabled={!s[g.key]} onSave={(v) => save({ [key]: v })} />)}</div>
-          </section>
-        ))}</>}
+        {(s) => (
+          <div className="thirds">{GROUPS.map(({ key, label, hint, icon: Icon, times }) => (
+            <section key={key} className="card stack">
+              <span className="badge"><Icon size={24} aria-hidden="true" /></span>
+              <Switch label={label} hint={hint} checked={s[key]} onChange={(on) => save({ [key]: on })} />
+              <div className="times">{times.map(([time, name]) => <TimeField key={`${time}-${s[time]}`} label={name} value={s[time]} disabled={!s[key]} onSave={(v) => save({ [time]: v })} />)}</div>
+            </section>
+          ))}</div>
+        )}
       </Loaded>
     </>
   );
