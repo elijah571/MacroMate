@@ -9,13 +9,35 @@ import {
   generateRefreshToken,
   hashRefreshToken,
   refreshTokenExpiry,
+  signPurposeToken,
+  verifyPurposeToken,
+  fingerprint,
 } from '../../shared/security/tokens.js';
+import { sendPasswordResetEmail, sendVerificationEmail } from '../../shared/email/mailer.js';
 import { serializeUser, type Session, type DeviceContext } from './auth.types.js';
 import type {
   RegisterInput,
   LoginInput,
   ChangePasswordInput,
 } from './auth.schemas.js';
+
+/**
+ * How long a token that was just replaced can still be exchanged. A phone on a
+ * weak network, or a browser tab that reloads mid-refresh, can lose the reply
+ * and try again with the old token. Without this, that looks like theft and ends
+ * every session the user has.
+ */
+const ROTATION_GRACE_MS = 30_000;
+
+/** Ends every session of a user, including tokens still inside the grace window. */
+export async function revokeAllSessions(userId: string, tx: Prisma.TransactionClient = prisma): Promise<number> {
+  const { count } = await tx.refreshToken.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  await tx.refreshToken.updateMany({ where: { userId, rotatedAt: { not: null } }, data: { rotatedAt: null } });
+  return count;
+}
 
 /**
  * Issues a new session: persists a hashed refresh token (one row per device/
@@ -125,12 +147,12 @@ export const authService = {
       throw AppError.unauthorized('Invalid refresh token');
     }
 
-    if (stored.revokedAt) {
+    const inGrace = (rotatedAt: Date | null | undefined): boolean =>
+      Boolean(rotatedAt && Date.now() - rotatedAt.getTime() < ROTATION_GRACE_MS);
+
+    if (stored.revokedAt && !inGrace(stored.rotatedAt)) {
       // Reuse of a revoked token → likely theft. Revoke all sessions.
-      await prisma.refreshToken.updateMany({
-        where: { userId: stored.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
+      await revokeAllSessions(stored.userId);
       await writeAudit({
         actorId: stored.userId,
         action: 'auth.refresh_reuse_detected',
@@ -150,14 +172,18 @@ export const authService = {
     }
 
     return prisma.$transaction(async (tx) => {
-      // Compare-and-swap prevents two requests that both read the active row
-      // from successfully rotating it. The mobile client coalesces requests;
-      // this remains the server-side invariant for other clients and retries.
+      // Compare-and-swap: only one request can rotate an active token.
+      const now = new Date();
       const rotation = await tx.refreshToken.updateMany({
-        where: { id: stored.id, revokedAt: null, expiresAt: { gt: new Date() } },
-        data: { revokedAt: new Date() },
+        where: { id: stored.id, revokedAt: null, expiresAt: { gt: now } },
+        data: { revokedAt: now, rotatedAt: now },
       });
-      if (rotation.count !== 1) throw AppError.unauthorized('Refresh token has already been used');
+      if (rotation.count !== 1) {
+        // Already replaced. Allow it only as an immediate retry, and re-read so a
+        // logout or password change in the meantime still wins.
+        const current = await tx.refreshToken.findUnique({ where: { id: stored.id } });
+        if (!inGrace(current?.rotatedAt)) throw AppError.unauthorized('Refresh token has already been used');
+      }
       return issueSession(user, { userAgent: device.userAgent, deviceName: stored.deviceName }, tx);
     });
   },
@@ -174,12 +200,50 @@ export const authService = {
 
   /** Revokes every active session for a user (logout from all devices). */
   async logoutAll(userId: string): Promise<number> {
-    const result = await prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    const count = await revokeAllSessions(userId);
     await writeAudit({ actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId });
-    return result.count;
+    return count;
+  },
+
+  async verifyEmail(token: string): Promise<void> {
+    const payload = verifyPurposeToken('verify_email', token);
+    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user) throw AppError.badRequest('Invalid or expired token');
+    if (user.emailVerifiedAt) return;
+    await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    await writeAudit({ actorId: user.id, action: 'user.email_verified', targetType: 'user', targetId: user.id });
+  },
+
+  async resendVerification(email: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || user.emailVerifiedAt || user.deactivatedAt) return;
+    sendVerificationEmail(user.email, user.name, signPurposeToken('verify_email', user.id, env.EMAIL_VERIFICATION_TTL));
+  },
+
+  async forgotPassword(email: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || user.deactivatedAt) return;
+    // Bound to the current password, so the link stops working once it is used.
+    const token = signPurposeToken('reset_password', user.id, env.PASSWORD_RESET_TTL, fingerprint(user.passwordHash));
+    sendPasswordResetEmail(user.email, user.name, token);
+  },
+
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    const payload = verifyPurposeToken('reset_password', token);
+    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user || payload.fp !== fingerprint(user.passwordHash)) {
+      throw AppError.badRequest('Invalid or expired token');
+    }
+    const passwordHash = await hashPassword(newPassword);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        // Opening the link proves the address is theirs, so it also verifies it.
+        data: { passwordHash, failedLoginCount: 0, lockedUntil: null, emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
+      });
+      await revokeAllSessions(user.id, tx);
+    });
+    await writeAudit({ actorId: user.id, action: 'user.password_reset', targetType: 'user', targetId: user.id });
   },
 
   async changePassword(userId: string, input: ChangePasswordInput): Promise<void> {
@@ -190,13 +254,10 @@ export const authService = {
     if (!ok) throw AppError.badRequest('Current password is incorrect');
 
     const passwordHash = await hashPassword(input.newPassword);
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
-      prisma.refreshToken.updateMany({
-        where: { userId: user.id, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+      await revokeAllSessions(user.id, tx);
+    });
     await writeAudit({ actorId: user.id, action: 'user.password_changed', targetType: 'user', targetId: user.id });
   },
 

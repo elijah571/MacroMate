@@ -131,6 +131,15 @@ export const openApiDocument = {
     '/auth/logout': { post: { tags: ['Auth'], summary: 'Revoke a refresh token', security: [], responses: { 200: okMessage } } },
     '/auth/me': { get: { tags: ['Auth'], summary: 'Current user', responses: { 200: { description: 'OK', content: { 'application/json': { schema: envelope({ type: 'object', properties: { user: { $ref: '#/components/schemas/User' } } }) } } }, 401: { $ref: '#/components/responses/Error' } } } },
 
+    '/auth/features': { get: { tags: ['Auth'], summary: 'Whether account emails are available', security: [], responses: { 200: okMessage } } },
+    '/auth/verify-email': { post: { tags: ['Auth'], summary: 'Verify an email address with the emailed token', security: [], responses: { 200: okMessage } } },
+    '/auth/resend-verification': { post: { tags: ['Auth'], summary: 'Send a verification email', security: [], responses: { 200: okMessage } } },
+    '/auth/forgot-password': { post: { tags: ['Auth'], summary: 'Send a password reset email', security: [], responses: { 200: okMessage } } },
+    '/auth/reset-password': { post: { tags: ['Auth'], summary: 'Set a new password with the emailed token', security: [], responses: { 200: okMessage } } },
+    '/auth/sessions': { get: { tags: ['Auth'], summary: 'Active sessions', responses: { 200: okMessage } } },
+    '/auth/logout-all': { post: { tags: ['Auth'], summary: 'End every session', responses: { 200: okMessage } } },
+    '/auth/change-password': { post: { tags: ['Auth'], summary: 'Change password', responses: { 200: okMessage } } },
+
     '/users/me': {
       get: { tags: ['Users'], summary: 'Full profile', responses: { 200: okMessage } },
       patch: { tags: ['Users'], summary: 'Update profile', responses: { 200: okMessage } },

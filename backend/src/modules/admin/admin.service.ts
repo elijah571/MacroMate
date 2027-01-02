@@ -2,6 +2,7 @@ import type { Prisma, User } from '@prisma/client';
 import { prisma } from '../../shared/infrastructure/prisma.js';
 import { writeAudit } from '../../shared/infrastructure/audit.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import { revokeAllSessions } from '../auth/auth.service.js';
 import { generateTemporaryPassword, hashPassword } from '../../shared/security/password.js';
 import type { Role } from '../../shared/constants/enums.js';
 import type { ListUsersQuery, ListAuditQuery, AdminListMealsQuery } from './admin.schemas.js';
@@ -108,10 +109,10 @@ export const adminService = {
 
     const temporaryPassword = generateTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
-    await prisma.$transaction([
-      prisma.user.update({ where: { id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } }),
-      prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
+      await revokeAllSessions(id, tx);
+    });
     await writeAudit({ actorId: adminId, action: 'admin.user_password_reset', targetType: 'user', targetId: id });
     return { temporaryPassword };
   },

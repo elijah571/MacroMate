@@ -1,8 +1,8 @@
 # Database ERD
 
 MacroMate uses PostgreSQL. This page shows every table, every column and how the
-tables connect. It matches the three migrations in
-[`prisma/migrations`](../prisma/migrations), up to `20261220170000_complete_notifications`.
+tables connect. It matches the four migrations in
+[`prisma/migrations`](../prisma/migrations), up to `20270102100000_refresh_token_rotated_at`.
 
 - [Overview](#overview)
 - [Full diagram](#full-diagram)
@@ -91,7 +91,7 @@ erDiagram
         jsonb food_allergies
         text timezone
         text preferred_language
-        timestamptz email_verified_at "nullable, not used"
+        timestamptz email_verified_at "nullable, set from the website"
         int failed_login_count
         timestamptz locked_until "nullable"
         timestamptz deactivated_at "nullable"
@@ -203,6 +203,7 @@ erDiagram
         text user_agent "nullable"
         timestamptz expires_at
         timestamptz revoked_at "nullable"
+        timestamptz rotated_at "nullable, when a newer token replaced it"
         timestamptz created_at
     }
     audit_logs {

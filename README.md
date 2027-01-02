@@ -3,14 +3,15 @@
 MacroMate is a calorie and nutrition tracking app. You log your meals, water and
 weight, and the app shows how you are doing against your daily goals.
 
-This repository holds both parts of the project:
+This repository holds all three parts of the project:
 
 | Folder | What it is | Built with |
 | --- | --- | --- |
 | [`mobile/`](mobile/) | The phone app | Expo SDK 58, React Native, Expo Router, Redux Toolkit (RTK Query), TypeScript |
+| [`web/`](web/) | The website | React 19, Redux Toolkit (RTK Query), React Router, Vite, TypeScript |
 | [`backend/`](backend/) | The REST API | Node.js 24, Express 5, Prisma 6, PostgreSQL, TypeScript |
 
-The app shows the name **Macro** on the phone. Android is the main platform.
+The apps show the name **Macro**. Android is the main platform.
 
 - **Live API:** https://macromate-lsko.onrender.com/api/v1
 - **API docs (Swagger):** https://macromate-lsko.onrender.com/api/v1/docs
@@ -28,6 +29,8 @@ request can take about a minute.
 - [API](#api)
 - [Tests](#tests)
 - [Deploy the backend](#deploy-the-backend)
+- [Deploy the website](#deploy-the-website)
+- [Turn on emails](#turn-on-emails)
 - [Build the Android app](#build-the-android-app)
 - [Security](#security)
 - [Known limits](#known-limits)
@@ -37,6 +40,8 @@ request can take about a minute.
 
 - **Account:** sign up, log in, log out, change password, deactivate or delete
   the account
+- **On the website too:** verify your email, reset a forgotten password by email, see
+  where you are logged in, and log out everywhere
 - **Meals:** search shared meals, or create your own with a photo
 - **Diary:** log, edit and delete meals, with daily totals and history
 - **Water and weight:** quick water buttons, weight history, averages and BMI
@@ -47,14 +52,16 @@ request can take about a minute.
 - **Admin:** see statistics, suspend or reactivate users, and give a user a temporary
   password
 
-The API also supports favorite meals, barcode lookup and a list of login sessions.
-The app has no screens for these yet.
+The API also supports favorite meals and barcode lookup. There are no screens for
+these yet.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     App["Mobile app"] -->|HTTPS| API["Express API"]
+    Web["Website"] -->|HTTPS| API
+    API -->|email| Brevo["Brevo"]
     API --> DB[("PostgreSQL")]
     API <-->|jobs| Redis[("Redis")]
     API -->|push| Expo["Expo Push"]
@@ -67,6 +74,8 @@ flowchart LR
   request, Zod checks the input, and services hold the logic and use Prisma.
 - **App:** every API call goes through `mobile/src/services/api.ts`. It adds the
   login token and, when that token expires, refreshes it once and tries again.
+- **Website:** every API call goes through `web/src/api`. When a login token expires,
+  it refreshes once for all open tabs, then tries again.
 - **Reminders:** a job runs every 5 minutes inside the API process and sends the
   reminders that are due in each user's timezone. It needs Redis.
 - **Photos:** the API signs the upload, then the app sends the photo straight to
@@ -87,6 +96,12 @@ mobile/
   src/context/      Diary and water state
   src/hooks/        Shared hooks
   download-site/    Website for downloading the APK
+web/
+  src/api/          API client (RTK Query) and its types
+  src/auth/         Login session and Redux state
+  src/pages/        One file per page
+  src/components/   Shared UI
+  tests/            Login session tests
 ```
 
 More detail: [architecture](backend/docs/ARCHITECTURE.md) ·
@@ -150,6 +165,20 @@ npm start
 Push notifications do not work in Expo Go on Android. Use a
 [build](#build-the-android-app) to test them.
 
+### 3. Start the website
+
+```bash
+cd web
+npm ci
+cp .env.example .env      # points at the API on your computer
+npm run dev
+```
+
+Open `http://localhost:5173`. Without a `.env` file, it uses the live API.
+
+On your computer, emails are not sent. The links for verifying an email and resetting
+a password appear in the backend's log instead.
+
 ## Settings
 
 The backend reads these from `backend/.env`, or from your host's environment
@@ -164,12 +193,14 @@ settings. It refuses to start if a required one is missing or wrong. See
 | `CLIENT_ORIGIN` | On a server | Websites allowed to call the API, separated by commas. `*` allows all |
 | `REDIS_URL` | For reminders | Redis connection |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | For photos | Set all three, or none |
+| `BREVO_API_KEY`, `EMAIL_FROM`, `WEB_APP_URL` | For emails | See [Turn on emails](#turn-on-emails). Set all three, or none |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional | The seed creates this admin if it does not exist |
 | `TRUST_PROXY_HOPS` | Optional | Proxies in front of the API. Default is 3 on Render and 1 elsewhere. If it is wrong, users share one rate limit |
 | `ENABLE_WORKER` | Optional | `false` turns the reminder job off |
 
 Never commit a `.env` file. Everything in `mobile/.env` that starts with
-`EXPO_PUBLIC_` ends up inside the app, so never put a secret there.
+`EXPO_PUBLIC_` ends up inside the app, and everything in `web/.env` ends up in the
+website, so never put a secret there.
 
 ## Database
 
@@ -225,7 +256,15 @@ npm test
 npm run typecheck
 ```
 
-The app has no automated tests yet. Check it with:
+Check the website with:
+
+```bash
+cd web
+npm test
+npm run build
+```
+
+The phone app has no automated tests yet. Check it with:
 
 ```bash
 cd mobile
@@ -251,6 +290,46 @@ To set up your own:
 
 On Render's free plan, the server sleeps when nobody is using it, and **reminders are not sent while it
 sleeps**. Use a paid plan for reminders.
+
+## Deploy the website
+
+On Render, create a **Static Site** from this repository:
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | `web` |
+| Build Command | `npm ci && npm run build` |
+| Publish Directory | `dist` |
+| Environment variable | `VITE_API_URL` = your API address, ending with `/api/v1` |
+
+Then, in the site's settings:
+
+1. **Redirects/Rewrites:** source `/*`, destination `/index.html`, action **Rewrite**.
+   Without it, links from emails show "Not Found".
+2. **Headers:** path `/*`, name `X-Frame-Options`, value `DENY`. This stops other
+   websites from showing yours inside theirs.
+
+Last, set `CLIENT_ORIGIN` on the API to the website's address, without a `/` at the
+end. The phone app does not need it.
+
+## Turn on emails
+
+Emails are sent by [Brevo](https://www.brevo.com), which has a free plan. Until this
+is set up, the website hides "Forgot password?" and email verification, and everything
+else works.
+
+1. In Brevo, add and verify a sender under **Senders**.
+2. Create an API key under **SMTP & API**, in the **API keys & MCP** tab. An SMTP
+   key does not work here, because Render's free plan blocks SMTP.
+3. Set these on the API:
+
+| Name | Example |
+| --- | --- |
+| `BREVO_API_KEY` | The key from step 2. Keep it secret |
+| `EMAIL_FROM` | `Macro <you@example.com>`, the sender from step 1 |
+| `WEB_APP_URL` | `https://your-site.onrender.com`. Email links open here |
+
+Verifying is asked for, not forced: people can use Macro before they verify.
 
 ## Build the Android app
 
@@ -279,7 +358,10 @@ on expo.dev under **Credentials**, and never commit it.
 - Login tokens last 15 minutes. Refresh tokens work once and only their hash is
   stored. If an old one is used again, all of that user's sessions end.
 - Five wrong passwords lock an account for 15 minutes.
-- On the phone, tokens are kept in secure storage (Keystore or Keychain).
+- On the phone, tokens are kept in secure storage (Keystore or Keychain). On the
+  website, they are in the browser's storage, and the page only runs its own scripts.
+- Email links for verifying last 24 hours. Password reset links last 1 hour and work
+  once.
 - All input is checked, and users can only reach their own data.
 - Rate limits: 300 requests a minute for each address, and 30 attempts per 15
   minutes for login, sign-up and password routes.
@@ -291,11 +373,11 @@ public issue.
 ## Known limits
 
 - There are only 8 shared meals.
-- The app sends no emails, so email addresses are not checked. A user who forgets
-  their password needs an admin to give them a temporary one. Check who they are
-  before you do.
+- The phone app has no email verification or password reset. People can do both on the
+  website with the same account, or an admin can give them a temporary password.
+- Reminders arrive on the phone only. The website can change their times.
 - The **imperial** option is saved, but the app still shows kg and cm.
-- On the web version, pop-up messages do not appear, so delete buttons do nothing.
+- If you run the phone app in a browser with Expo, pop-up messages do not appear, so delete buttons do nothing.
 - Rate limits and the dashboard cache live in the server's memory, so run only one
   copy of the API for now.
 - The GitHub workflows in `backend/.github` and `mobile/.github` do not run. GitHub
@@ -310,6 +392,9 @@ public issue.
 | `column does not exist` in the log | Migrations are missing. Run `npm run migrate` |
 | `JWT_SECRET looks like a placeholder` | Set a real secret |
 | `P3005` during a migration | The database has tables but no migration history. Back it up, then follow [Prisma's baselining guide](https://pris.ly/d/migrate-baseline) |
+| Links on the website show "Not Found" | Add the [rewrite rule](#deploy-the-website) |
+| The website says it could not reach the server | `CLIENT_ORIGIN` on the API must be the website's exact address, without a `/` at the end |
+| No email arrives | Check spam, then the API log. Check that the sender is verified in Brevo, and that Brevo's **Authorized IPs** setting is not blocking your server |
 | No notifications arrive | Check the Firebase key on expo.dev, and use a real build on a real phone |
 
 ## Author

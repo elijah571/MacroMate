@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { sendSuccess } from '../../shared/http/response.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import { emailEnabled } from '../../shared/email/mailer.js';
 import { authService } from './auth.service.js';
 import { serializeUser, type DeviceContext } from './auth.types.js';
 import type {
@@ -9,6 +10,10 @@ import type {
   RefreshInput,
   LogoutInput,
   ChangePasswordInput,
+  VerifyEmailInput,
+  ResendVerificationInput,
+  ForgotPasswordInput,
+  ResetPasswordInput,
 } from './auth.schemas.js';
 
 /** Extracts device metadata from the request for session/device management. */
@@ -51,6 +56,32 @@ export const authController = {
     if (!req.user) throw AppError.unauthorized();
     const user = await authService.getMe(req.user.id);
     sendSuccess(res, { user: serializeUser(user) });
+  },
+
+  features(_req: Request, res: Response): void {
+    sendSuccess(res, { email: emailEnabled });
+  },
+
+  async verifyEmail(req: Request, res: Response): Promise<void> {
+    await authService.verifyEmail((req.body as VerifyEmailInput).token);
+    sendSuccess(res, { verified: true }, { message: 'Email verified' });
+  },
+
+  // These two answer the same way whether or not the account exists.
+  async resendVerification(req: Request, res: Response): Promise<void> {
+    await authService.resendVerification((req.body as ResendVerificationInput).email);
+    sendSuccess(res, null, { message: 'If that account needs verifying, an email is on its way' });
+  },
+
+  async forgotPassword(req: Request, res: Response): Promise<void> {
+    await authService.forgotPassword((req.body as ForgotPasswordInput).email);
+    sendSuccess(res, null, { message: 'If that account exists, an email is on its way' });
+  },
+
+  async resetPassword(req: Request, res: Response): Promise<void> {
+    const { token, password } = req.body as ResetPasswordInput;
+    await authService.resetPassword(token, password);
+    sendSuccess(res, null, { message: 'Password changed. Log in with your new password.' });
   },
 
   async changePassword(req: Request, res: Response): Promise<void> {

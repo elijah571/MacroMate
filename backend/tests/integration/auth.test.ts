@@ -3,6 +3,7 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../../src/app.js';
 import { prisma } from '../../src/shared/infrastructure/prisma.js';
+import { signPurposeToken, fingerprint } from '../../src/shared/security/tokens.js';
 
 const app = createApp();
 
@@ -123,6 +124,11 @@ describe('Auth — refresh-token rotation & reuse detection', () => {
     expect(r2).not.toBe(r1);
 
     // Reusing the old, now-revoked token is rejected...
+    // Once the grace window has passed, the old token is a theft signal.
+    await prisma.refreshToken.updateMany({
+      where: { user: { email: emailFor('rotate') }, rotatedAt: { not: null } },
+      data: { rotatedAt: new Date(Date.now() - 60_000) },
+    });
     const reuse = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: r1 });
     expect(reuse.status).toBe(401);
 
@@ -141,19 +147,82 @@ describe('Auth — refresh-token rotation & reuse detection', () => {
   });
 });
 
-describe('Auth — no email features', () => {
-  it('change-password requires authentication', async () => {
-    const res = await request(app)
-      .post('/api/v1/auth/change-password')
-      .send({ currentPassword: PASSWORD, newPassword: 'NewPassword9!' });
-    expect(res.status).toBe(401);
+describe('Auth — refresh grace window', () => {
+  const refresh = (refreshToken: string) => request(app).post('/api/v1/auth/refresh').send({ refreshToken });
+
+  it('accepts an immediate retry with the old token, and keeps other sessions', async () => {
+    const { email, res } = await registerUser('grace');
+    const other = await request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
+    const first = res.body.data.refreshToken as string;
+    expect((await refresh(first)).status).toBe(200);
+    expect((await refresh(first)).status).toBe(200);
+    expect((await refresh(other.body.data.refreshToken)).status).toBe(200);
   });
 
-  it.each(['verify-email', 'resend-verification', 'forgot-password', 'reset-password'])(
-    'has no /auth/%s route',
-    async (route) => {
-      const res = await request(app).post(`/api/v1/auth/${route}`).send({ email: emailFor('x') });
-      expect(res.status).toBe(404);
-    },
-  );
+  it('accepts two refreshes sent at the same moment', async () => {
+    const { res } = await registerUser('grace-race');
+    const token = res.body.data.refreshToken as string;
+    const both = await Promise.all([refresh(token), refresh(token)]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+  });
+
+  it('log out everywhere also ends tokens inside the grace window', async () => {
+    const { res } = await registerUser('grace-logout');
+    const old = res.body.data.refreshToken as string;
+    await refresh(old);
+    await request(app).post('/api/v1/auth/logout-all').set('Authorization', `Bearer ${res.body.data.accessToken as string}`);
+    expect((await refresh(old)).status).toBe(401);
+  });
+});
+
+describe('Auth — email links', () => {
+  const post = (path: string, body: object) => request(app).post(`/api/v1/auth/${path}`).send(body);
+  const userOf = (label: string) => prisma.user.findUniqueOrThrow({ where: { email: emailFor(label) } });
+
+  it('sign-up itself sends no email and leaves the address unverified', async () => {
+    await registerUser('noverify');
+    expect((await userOf('noverify')).emailVerifiedAt).toBeNull();
+  });
+
+  it('verifies an address with a valid token', async () => {
+    await registerUser('verify');
+    const user = await userOf('verify');
+    const res = await post('verify-email', { token: signPurposeToken('verify_email', user.id, '24h') });
+    expect(res.status).toBe(200);
+    expect((await userOf('verify')).emailVerifiedAt).not.toBeNull();
+  });
+
+  it('answers the same whether or not the account exists', async () => {
+    await registerUser('exists');
+    for (const path of ['forgot-password', 'resend-verification']) {
+      const yes = await post(path, { email: emailFor('exists') });
+      const no = await post(path, { email: emailFor('ghost') });
+      expect([yes.status, no.status]).toEqual([200, 200]);
+      expect(yes.body).toEqual(no.body);
+    }
+  });
+
+  it('resets a password once, ends old sessions and verifies the address', async () => {
+    const { email, res: reg } = await registerUser('reset');
+    const user = await userOf('reset');
+    const token = signPurposeToken('reset_password', user.id, '1h', fingerprint(user.passwordHash));
+    expect((await post('reset-password', { token, password: 'BrandNewPass9!' })).status).toBe(200);
+    expect((await post('login', { email, password: 'BrandNewPass9!' })).status).toBe(200);
+    expect((await post('login', { email, password: PASSWORD })).status).toBe(401);
+    expect((await post('refresh', { refreshToken: reg.body.data.refreshToken })).status).toBe(401);
+    expect((await userOf('reset')).emailVerifiedAt).not.toBeNull();
+    expect((await post('reset-password', { token, password: 'YetAnother9!' })).status).toBe(400);
+  });
+
+  it('refuses a token made for another purpose, or a fake one', async () => {
+    await registerUser('purpose');
+    const user = await userOf('purpose');
+    for (const token of [signPurposeToken('verify_email', user.id, '1h'), 'not.a.jwt']) {
+      expect((await post('reset-password', { token, password: 'WhateverPass9!' })).status).toBe(400);
+    }
+  });
+
+  it('change-password requires authentication', async () => {
+    expect((await post('change-password', { currentPassword: PASSWORD, newPassword: 'NewPassword9!' })).status).toBe(401);
+  });
 });
