@@ -72,7 +72,11 @@ async function send(message: MailMessage): Promise<void> {
     }),
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`Brevo API responded ${res.status}`);
+  if (!res.ok) {
+    // Brevo says why, for example an unverified sender or a blocked server address.
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(`Brevo API responded ${res.status}: ${body?.message ?? 'no reason given'}`);
+  }
   logger.info({ subject: message.subject }, 'Email sent');
 }
 

@@ -176,8 +176,9 @@ npm run dev
 
 Open `http://localhost:5173`. Without a `.env` file, it uses the live API.
 
-On your computer, emails are not sent. The links for verifying an email and resetting
-a password appear in the backend's log instead.
+On your computer, emails are sent only if you set up [Brevo](#turn-on-emails) in
+`backend/.env`. Otherwise the links for verifying an email and resetting a password
+appear in the backend's log.
 
 ## Settings
 

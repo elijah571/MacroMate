@@ -25,6 +25,13 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-*}
+      # Photos and emails. Empty means off.
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      WEB_APP_URL: ${WEB_APP_URL:-http://localhost:5173}
       ENABLE_WORKER: ${ENABLE_WORKER:-true}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     command:
